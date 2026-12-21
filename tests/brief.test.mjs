@@ -54,3 +54,15 @@ test("when and coverage", () => {
   assert.equal(coverage(ed("2031-03-05-morning")).gap, false); // partial is shown but isn't a gap
   assert.equal(coverage(ed("2031-03-04-morning")).gap, true);
 });
+
+test("stories take the colour of their room, and rooms in one edition do not share a colour", async () => {
+  const { parseBrief, colours, owner, onColor, glyphs, sources } = await import("../plugin.js");
+  const { brief } = await import("./fixtures.mjs");
+  const ed = parseBrief(JSON.stringify(brief)).editions.find((e) => e.id === "2031-03-05-morning");
+  const c = colours(ed);
+  assert.equal(new Set(Object.values(c)).size, new Set(ed.stories.map((s) => owner(s).room || owner(s).key || s.category)).size);
+  assert.equal(onColor("#ffd633"), "#111111");
+  assert.equal(onColor("#1e9bf5"), "#ffffff");
+  assert.deepEqual(glyphs(ed.stories[0]), ["decision", "number", "chat", "link"]);
+  assert.equal(sources(ed.stories[0]), "GitHub, Engineering chat");
+});

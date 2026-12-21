@@ -60,6 +60,7 @@ function parseStory(s) {
     priority: ["normal", "important", "urgent"].includes(s.priority) ? s.priority : "normal", occurredAt: iso(s.occurredAt),
     evidence, atoms: (Array.isArray(s.atoms) ? s.atoms : []).map(parseAtom).filter(Boolean).slice(0, 6),
     carryOver: s.carryOver === true, decision, ask: parseAsk(s.ask),
+    agent: hex(s.agent), agentName: str(s.agentName, 60), room: str(s.room, 80), color: typeof s.color === "string" && /^#[0-9a-fA-F]{6}$/.test(s.color) ? s.color.toLowerCase() : "",
   };
 }
 function parseEdition(e) {
@@ -160,81 +161,151 @@ export function coverage(edition) {
   return { all: edition.sourceCoverage, bad, gap: bad.some((c) => c.status === "unavailable" || c.status === "stale") };
 }
 
+const PALETTE = ["#1e9bf5", "#ff9a1a", "#ffd633", "#2fc46b", "#f0338a", "#19b59a", "#8e6bf2", "#f25a3c"];
+/** Who a story belongs to and its colour: the room the work lives in, else the agent, else the category. */
+export function owner(story) {
+  const ask = story.ask || {};
+  const key = story.agent || ask.agent || "", name = story.agentName || ask.agentName || "", room = story.room || ask.chatName || "";
+  const seed = room || key || story.category;
+  let n = 0;
+  for (let i = 0; i < seed.length; i++) n = (n * 31 + seed.charCodeAt(i)) >>> 0;
+  return { key, name, room, color: story.color || PALETTE[n % PALETTE.length] };
+}
+/** One colour per room within an edition: two different rooms never share one while the palette lasts. */
+export function colours(edition) {
+  const bySeed = new Map(), out = {};
+  for (const s of edition.stories) {
+    const o = owner(s), seed = o.room || o.key || s.category;
+    if (!s.color && !bySeed.has(seed)) {
+      let i = PALETTE.indexOf(o.color);
+      const used = new Set(bySeed.values());
+      for (let n = 0; n < PALETTE.length && used.has(PALETTE[i]); n++) i = (i + 1) % PALETTE.length;
+      bySeed.set(seed, PALETTE[i]);
+    }
+    out[s.id] = s.color || bySeed.get(seed);
+  }
+  return out;
+}
+/** Black or white, whichever reads on the colour. */
+export function onColor(hexColor) {
+  const v = parseInt(hexColor.slice(1), 16), r = (v >> 16) & 255, g = (v >> 8) & 255, b = v & 255;
+  return (r * 299 + g * 587 + b * 114) / 1000 > 150 ? "#111111" : "#ffffff";
+}
+/** The little icons under a headline: what kind of material the story holds. */
+export function glyphs(story) {
+  const out = [];
+  if (story.decision) out.push("decision");
+  if (story.atoms.some((a) => a.type === "metric")) out.push("number");
+  if (story.atoms.some((a) => a.type === "quote" || a.type === "note")) out.push("quote");
+  if (story.evidence.some((e) => e.chat)) out.push("chat");
+  if (story.evidence.some((e) => e.url) || story.atoms.some((a) => a.type === "link" || a.type === "artifact")) out.push("link");
+  if (story.carryOver) out.push("carried");
+  return out;
+}
+/** "Alden Group chat, GitHub + 1 more" */
+export function sources(story) {
+  const all = [...new Set(story.evidence.map((e) => e.source).filter(Boolean))];
+  return all.slice(0, 2).join(", ") + (all.length > 2 ? ` + ${all.length - 2} more` : "");
+}
+
 const read = () => { try { return parseState(localStorage.getItem(KEY) || ""); } catch { return emptyState(); } };
 const write = (x) => { try { localStorage.setItem(KEY, stable(x)); } catch {} };
 
 const CSS = `
-.tb{height:100%;overflow:auto;color:var(--foreground,inherit);outline:none}
-.tb-in{max-width:680px;box-sizing:border-box;margin:0 auto;padding:44px 24px 72px}
-.tb-kick{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;font-size:13px;color:var(--muted-foreground,inherit);margin:0 0 6px}
-.tb-kick select{font:inherit;color:inherit;background:transparent;border:1px solid var(--border,rgba(128,128,128,.35));border-radius:8px;padding:2px 6px;max-width:100%}
-.tb-h1{font-size:34px;line-height:1.15;font-weight:700;letter-spacing:-.01em;margin:0 0 4px}
-.tb-sub{font-size:15px;color:var(--muted-foreground,inherit);margin:0 0 20px}
-.tb-rail{display:flex;gap:4px;margin:0 0 6px}
-.tb-seg{flex:1;height:6px;min-width:8px;border-radius:99px;border:0;padding:0;background:var(--border,rgba(128,128,128,.3));cursor:pointer;transition:background .16s ease,transform .16s ease}
-.tb-seg.rev{background:var(--foreground,#111)}
-.tb-seg.cur{outline:2px solid var(--foreground,#111);outline-offset:2px}
-.tb-seg:focus-visible{outline:2px solid var(--ring,#4c8dff);outline-offset:2px}
-.tb-count{font-size:13px;color:var(--muted-foreground,inherit);margin:0 0 26px}
-.tb-lead{display:block;width:100%;box-sizing:border-box;text-align:left;font:inherit;color:inherit;cursor:pointer;border:1px solid var(--border,rgba(128,128,128,.3));border-radius:20px;background:var(--card,var(--background,transparent));padding:24px 26px;margin:0 0 10px}
-.tb-lead h2{font-size:25px;line-height:1.22;font-weight:700;margin:8px 0 8px;letter-spacing:-.005em}
-.tb-lead p{font-size:16px;line-height:1.5;margin:0;color:var(--muted-foreground,inherit)}
-.tb-lead:hover,.tb-row:hover{background:var(--accent,rgba(128,128,128,.08))}
-.tb-list{list-style:none;margin:0;padding:0}
-.tb-row{display:flex;gap:16px;width:100%;box-sizing:border-box;text-align:left;font:inherit;color:inherit;cursor:pointer;border:0;border-bottom:1px solid var(--border,rgba(128,128,128,.22));background:transparent;padding:16px 10px;border-radius:10px}
-.tb-n{flex:none;width:26px;height:26px;border-radius:99px;border:1.5px solid var(--border,rgba(128,128,128,.45));display:flex;align-items:center;justify-content:center;font-size:12.5px;font-weight:600;color:var(--muted-foreground,inherit);margin-top:2px}
-.tb-n.rev{background:var(--foreground,#111);border-color:transparent;color:var(--background,#fff)}
-.tb-row b{display:block;font-size:17px;line-height:1.3;font-weight:650}
-.tb-row span.s{display:block;font-size:14.5px;line-height:1.45;color:var(--muted-foreground,inherit);margin-top:3px}
-.tb-meta{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center;font-size:12px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--muted-foreground,inherit)}
-.tb-tag{display:inline-flex;align-items:center;gap:5px;border-radius:99px;padding:2px 9px;border:1px solid var(--border,rgba(128,128,128,.4));font-size:11.5px;letter-spacing:.03em}
-.tb-tag.dec{border-color:currentColor;color:var(--foreground,inherit)}
-.tb-foot{font-size:13px;line-height:1.5;color:var(--muted-foreground,inherit);margin:26px 0 0}
-.tb-foot b{font-weight:600;color:var(--foreground,inherit)}
-.tb-done{border:1px solid var(--border,rgba(128,128,128,.3));border-radius:20px;padding:26px;margin:0 0 22px;text-align:center;animation:tb-in .3s ease}
-.tb-done h2{font-size:24px;margin:0 0 6px}
-.tb-done p{margin:0;font-size:15px;line-height:1.5;color:var(--muted-foreground,inherit)}
-.tb-check{display:inline-flex;width:40px;height:40px;border-radius:99px;align-items:center;justify-content:center;background:var(--foreground,#111);color:var(--background,#fff);font-size:20px;margin:0 0 10px}
-.tb-story{animation:tb-in .2s ease}
-.tb-story.fwd{animation-name:tb-fwd}.tb-story.back{animation-name:tb-back}
-@keyframes tb-in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
-@keyframes tb-fwd{from{opacity:0;transform:translateX(18px)}to{opacity:1;transform:none}}
-@keyframes tb-back{from{opacity:0;transform:translateX(-18px)}to{opacity:1;transform:none}}
-.tb-top{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:0 0 18px}
-.tb-link{border:0;background:none;color:var(--muted-foreground,inherit);font:inherit;font-size:14px;cursor:pointer;padding:6px 0}
-.tb-link:hover{color:var(--foreground,inherit)}
-.tb-story h1{font-size:31px;line-height:1.18;font-weight:700;letter-spacing:-.01em;margin:10px 0 14px}
-.tb-body{font-size:17.5px;line-height:1.6;margin:0 0 18px}
-.tb-why{font-size:16px;line-height:1.55;margin:0 0 22px;padding-left:14px;border-left:3px solid var(--border,rgba(128,128,128,.4));color:var(--muted-foreground,inherit)}
-.tb-why b{color:var(--foreground,inherit);font-weight:600}
-.tb-h{font-size:12px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--muted-foreground,inherit);margin:24px 0 8px}
-.tb-metric{display:inline-block;vertical-align:top;margin:0 26px 12px 0}
-.tb-metric b{display:block;font-size:28px;line-height:1.1;font-weight:700}
-.tb-metric span{display:block;font-size:13px;line-height:1.4;color:var(--muted-foreground,inherit)}
-.tb-quote{margin:0 0 12px;padding:12px 16px;border-radius:12px;background:var(--accent,rgba(128,128,128,.1));font-size:15.5px;line-height:1.5}
+.tb{height:100%;overflow:auto;background:#000;color:#fff;outline:none;-webkit-font-smoothing:antialiased}
+.tb *{box-sizing:border-box}
+.tb-in{max-width:720px;margin:0 auto;padding:52px 28px 80px}
+.tb-in.wide{max-width:980px}
+.tb-kick{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;font-size:13.5px;color:rgba(255,255,255,.5);margin:0 0 8px}
+.tb-kick select{font:inherit;color:inherit;background:transparent;border:1px solid rgba(255,255,255,.22);border-radius:8px;padding:2px 6px;max-width:100%}
+.tb-h1{font-size:44px;line-height:1.08;font-weight:600;letter-spacing:-.02em;margin:0 0 8px}
+.tb-sub{font-size:14.5px;color:rgba(255,255,255,.5);margin:0}
+.tb-warn{font-size:13px;line-height:1.45;color:rgba(255,255,255,.42);margin:10px 0 0}
+.tb-list{list-style:none;margin:28px 0 0;padding:0;border-top:1px solid rgba(255,255,255,.12)}
+.tb-row{display:grid;grid-template-columns:42px 1fr;width:100%;text-align:left;font:inherit;color:inherit;cursor:pointer;border:0;border-bottom:1px solid rgba(255,255,255,.12);background:transparent;padding:22px 6px 20px;transition:background .15s ease}
+.tb-row:hover{background:rgba(255,255,255,.045)}
+.tb-row:focus-visible,.tb-dot:focus-visible,.tb-more:focus-visible,.tb-btn:focus-visible,.tb-link:focus-visible{outline:2px solid #fff;outline-offset:3px}
+.tb-n{width:28px;height:28px;border-radius:99px;border:1.5px solid var(--c);color:var(--c);display:flex;align-items:center;justify-content:center;font-size:13.5px;font-weight:500;margin-top:1px}
+.tb-n.rev{background:var(--c);color:var(--on)}
+.tb-cat{display:block;font-size:15.5px;font-weight:500;color:var(--c);margin:3px 0 5px}
+.tb-cat em{font-style:normal;color:rgba(255,255,255,.55);font-weight:400}
+.tb-row b{display:block;font-size:27px;line-height:1.2;font-weight:300;letter-spacing:-.005em}
+.tb-src{display:block;font-size:13px;color:rgba(255,255,255,.36);margin:8px 0 10px}
+.tb-ics{display:flex;gap:7px}
+.tb-ic{width:24px;height:24px;border-radius:99px;border:1px solid rgba(255,255,255,.5);display:flex;align-items:center;justify-content:center;color:rgba(255,255,255,.75)}
+.tb-ic.hot{border-color:var(--c);color:var(--c)}
+.tb-ic svg{width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.tb-ring{position:relative;width:300px;height:300px;margin:44px auto 0}
+.tb-dot{position:absolute;width:32px;height:32px;margin:-16px 0 0 -16px;border-radius:99px;border:1.5px solid rgba(255,255,255,.4);background:transparent;color:rgba(255,255,255,.55);font:inherit;font-size:13.5px;font-weight:500;cursor:pointer;padding:0;transition:transform .15s ease,background .2s ease}
+.tb-dot:hover{transform:scale(1.14)}
+.tb-dot.rev{background:var(--c);border-color:var(--c);color:var(--on)}
+.tb-mid{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:none}
+.tb-mid span{font-size:15px;color:rgba(255,255,255,.85)}
+.tb-count{font-size:40px;line-height:1.1;font-weight:200;color:rgba(255,255,255,.85);margin:2px 0 0}
+.tb-done{text-align:center;margin:18px 0 0;animation:tb-in .3s ease}
+.tb-done h2{font-size:24px;font-weight:600;margin:0 0 6px}
+.tb-done p,.tb-foot{font-size:14px;line-height:1.5;color:rgba(255,255,255,.5);margin:0}
+.tb-foot{text-align:center;margin-top:14px}
+.tb-foot b{font-weight:500;color:rgba(255,255,255,.75)}
+.tb-top{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:0 0 26px}
+.tb-link{border:0;background:none;color:rgba(255,255,255,.6);font:inherit;font-size:14.5px;cursor:pointer;padding:6px 0}
+.tb-link:hover{color:#fff}
+.tb-card{border-radius:30px;overflow:hidden;margin:0 0 30px;background:color-mix(in srgb,var(--c) 13%,#0a0a0a);scroll-margin-top:24px;animation:tb-in .3s ease both}
+.tb-split{display:grid;grid-template-columns:1fr 1fr;min-height:400px}
+.tb-left{display:flex;flex-direction:column;padding:48px 48px 40px}
+.tb-left .tb-cat{margin:0 0 14px;font-size:14px}
+.tb-left h2{font-size:33px;line-height:1.14;font-weight:600;letter-spacing:-.015em;margin:0 0 14px}
+.tb-left p{font-size:15.5px;line-height:1.5;margin:0;color:rgba(255,255,255,.88);max-width:34em}
+.tb-more{display:inline-flex;align-items:center;gap:9px;margin-top:auto;padding:26px 0 0;border:0;background:none;color:var(--c);font:inherit;font-size:14.5px;cursor:pointer;align-self:flex-start}
+.tb-more i{width:24px;height:24px;border-radius:99px;border:1.5px solid var(--c);display:flex;align-items:center;justify-content:center;font-style:normal;font-size:17px;line-height:1;padding-bottom:1px}
+.tb-right{background:var(--c);color:var(--on);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:28px;text-align:center;position:relative}
+.tb-num{position:absolute;top:22px;right:24px;width:30px;height:30px;border-radius:99px;border:1.5px solid currentColor;display:flex;align-items:center;justify-content:center;font-size:13.5px;font-weight:600;opacity:.8}
+.tb-av{width:124px;height:124px;border-radius:29px;background:#fff;overflow:hidden;display:flex;align-items:center;justify-content:center;font-size:44px;font-weight:650;color:var(--c);box-shadow:0 10px 30px rgba(0,0,0,.18)}
+.tb-av img{width:100%;height:100%;object-fit:cover;display:block}
+.tb-who{font-size:15px;font-weight:600;line-height:1.35}
+.tb-who small{display:block;font-size:13px;font-weight:400;opacity:.75}
+.tb-open{padding:6px 48px 44px;animation:tb-in .25s ease}
+.tb-why{font-size:16px;line-height:1.55;margin:0 0 22px;padding-left:14px;border-left:3px solid var(--c);color:rgba(255,255,255,.75);max-width:44em}
+.tb-why b{color:#fff;font-weight:600}
+.tb-h{font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:rgba(255,255,255,.45);margin:26px 0 8px}
+.tb-metric{display:inline-block;vertical-align:top;margin:0 30px 12px 0}
+.tb-metric b{display:block;font-size:34px;line-height:1.1;font-weight:600;color:var(--c)}
+.tb-metric span{display:block;font-size:13px;line-height:1.4;color:rgba(255,255,255,.55)}
+.tb-quote{margin:0 0 12px;padding:13px 17px;border-radius:14px;background:rgba(255,255,255,.07);font-size:15.5px;line-height:1.5;max-width:44em}
 .tb-ev{list-style:none;margin:0;padding:0}
-.tb-ev li{display:flex;gap:12px;align-items:baseline;justify-content:space-between;padding:9px 0;border-bottom:1px solid var(--border,rgba(128,128,128,.2));font-size:14.5px;line-height:1.45}
-.tb-ev small{display:block;font-size:12.5px;color:var(--muted-foreground,inherit)}
-.tb-ev a,.tb-ev button,.tb-a{flex:none;border:0;background:none;font:inherit;font-size:13.5px;color:var(--foreground,inherit);text-decoration:underline dotted;text-underline-offset:4px;cursor:pointer;padding:0}
-.tb-dec{border:1.5px solid var(--foreground,#111);border-radius:16px;padding:18px 20px;margin:24px 0 0}
-.tb-dec p{margin:6px 0 0;font-size:17px;line-height:1.45;font-weight:600}
-.tb-dec small{display:block;margin-top:6px;font-size:13.5px;color:var(--muted-foreground,inherit)}
-.tb-to{font-size:13.5px;line-height:1.4;margin:14px 0 10px;color:var(--muted-foreground,inherit)}
-.tb-to b{font-weight:600;color:var(--foreground,inherit)}
-.tb-edit{width:100%;box-sizing:border-box;min-height:200px;resize:vertical;border-radius:14px;border:1px solid var(--border,rgba(128,128,128,.4));background:var(--background,transparent);color:inherit;font:inherit;font-size:15px;line-height:1.5;padding:12px 14px;margin:0 0 10px}
-.tb-acts{display:flex;flex-wrap:wrap;gap:10px;margin:22px 0 0}
-.tb-btn{flex:1 1 160px;min-height:44px;border-radius:999px;border:1px solid var(--border,rgba(128,128,128,.4));background:transparent;color:inherit;font:inherit;font-size:15px;font-weight:600;cursor:pointer;padding:9px 18px}
-.tb-btn:hover:not(:disabled){background:var(--accent,rgba(128,128,128,.12))}
+.tb-ev li{display:flex;gap:14px;align-items:baseline;justify-content:space-between;padding:10px 0;border-bottom:1px solid rgba(255,255,255,.1);font-size:14.5px;line-height:1.45}
+.tb-ev small{display:block;font-size:12.5px;color:rgba(255,255,255,.45)}
+.tb-ev a,.tb-ev button,.tb-a{flex:none;border:0;background:none;font:inherit;font-size:13.5px;color:var(--c);text-decoration:none;cursor:pointer;padding:0}
+.tb-ev a:hover,.tb-ev button:hover,.tb-a:hover{text-decoration:underline}
+.tb-dec{border:1.5px solid var(--c);border-radius:18px;padding:18px 22px;margin:26px 0 0}
+.tb-dec span{font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--c)}
+.tb-dec p{margin:6px 0 0;font-size:18px;line-height:1.4;font-weight:600}
+.tb-dec small{display:block;margin-top:6px;font-size:13.5px;color:rgba(255,255,255,.55)}
+.tb-to{font-size:13.5px;line-height:1.4;margin:16px 0 10px;color:rgba(255,255,255,.55)}
+.tb-to b{font-weight:600;color:#fff}
+.tb-edit{width:100%;min-height:190px;resize:vertical;border-radius:14px;border:1px solid rgba(255,255,255,.25);background:rgba(0,0,0,.35);color:#fff;font:inherit;font-size:15px;line-height:1.5;padding:12px 14px;margin:0 0 10px}
+.tb-acts{display:flex;flex-wrap:wrap;gap:10px;margin:20px 0 0}
+.tb-btn{flex:0 1 auto;min-height:42px;border-radius:999px;border:1px solid rgba(255,255,255,.28);background:transparent;color:#fff;font:inherit;font-size:14.5px;font-weight:600;cursor:pointer;padding:8px 20px}
+.tb-btn:hover:not(:disabled){background:rgba(255,255,255,.1)}
 .tb-btn:disabled{opacity:.5;cursor:default}
-.tb-btn.go{background:var(--foreground,#111);color:var(--background,#fff);border-color:transparent}
-.tb-btn.go:hover:not(:disabled){background:var(--foreground,#111);opacity:.88}
-.tb-nav{display:flex;justify-content:space-between;gap:12px;margin:30px 0 0;padding-top:16px;border-top:1px solid var(--border,rgba(128,128,128,.22))}
-.tb-err{font-size:13.5px;margin:10px 0 0;color:var(--destructive,#c0392b)}
-.tb-warn{font-size:13.5px;line-height:1.45;border:1px solid var(--border,rgba(128,128,128,.4));border-radius:12px;padding:10px 14px;margin:0 0 20px}
-.tb-empty{text-align:center;color:var(--muted-foreground,inherit);font-size:16px;line-height:1.5;padding:40px 0}
-@media (max-width:520px){.tb-in{padding:28px 16px 56px}.tb-h1{font-size:28px}.tb-story h1{font-size:25px}.tb-lead h2{font-size:21px}.tb-body{font-size:16.5px}}
-@media (prefers-reduced-motion:reduce){.tb-story,.tb-done{animation:none}.tb-seg{transition:none}}
+.tb-btn.go{background:var(--c,#fff);color:var(--on,#111);border-color:transparent}
+.tb-btn.go:hover:not(:disabled){background:var(--c,#fff);opacity:.88}
+.tb-note{font-size:12.5px;line-height:1.45;color:rgba(255,255,255,.4);margin:12px 0 0}
+.tb-err{font-size:13.5px;margin:10px 0 0;color:#ff7a6b}
+.tb-empty{text-align:center;color:rgba(255,255,255,.55);font-size:16px;line-height:1.5;padding:60px 0}
+@keyframes tb-in{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+@media (max-width:720px){.tb-in{padding:30px 16px 60px}.tb-h1{font-size:34px}.tb-row b{font-size:22px}.tb-split{grid-template-columns:1fr;min-height:0}.tb-right{order:-1;flex-direction:row;justify-content:flex-start;text-align:left;padding:20px 24px}.tb-av{width:64px;height:64px;border-radius:16px;font-size:24px}.tb-left{padding:26px 24px 26px}.tb-left h2{font-size:25px}.tb-open{padding:0 24px 28px}.tb-btn{flex:1 1 140px}}
+@media (prefers-reduced-motion:reduce){.tb-card,.tb-done,.tb-open{animation:none}.tb-dot,.tb-row{transition:none}}
 `;
+
+const ICONS = {
+  decision: ["Needs your decision", "M8 2.5 13.5 8 8 13.5 2.5 8Z"],
+  number: ["Has numbers", "M2.5 11 6 7l3 2.5 4.5-6"],
+  quote: ["Has a quote or note", "M3 4h10v6.5H7.5L5 13v-2.5H3Z"],
+  chat: ["From an agent chat", "M2.5 3.5h11v7h-6l-3 2.5v-2.5h-2ZM5.5 6.2h5M5.5 8.2h3"],
+  link: ["Has links", "M6 10 10 6M6.5 4.5h5v5M4.5 6.5v5h5"],
+  carried: ["Carried over from an earlier edition", "M13 8a5 5 0 1 1-1.6-3.7M13 3v2.5h-2.5"],
+};
 
 export function apply(ctx) {
   const React = ctx.react;
@@ -263,12 +334,24 @@ export function apply(ctx) {
     return id;
   }
 
-  const Tags = ({ story, mark }) => h("div", { className: "tb-meta" },
-    h("span", null, story.category),
-    story.decision && h("span", { className: "tb-tag dec" }, "◆ ", on(mark.asked) ? "Answer sent" : "Decision needed"),
-    story.priority === "urgent" && h("span", { className: "tb-tag" }, "! Urgent"),
-    story.carryOver && h("span", { className: "tb-tag" }, "Carried over"),
-    !on(mark.reviewed) && on(mark.later) && h("span", { className: "tb-tag" }, "Review later"));
+  const tone = (story, edition) => { const c = (edition && colours(edition)[story.id]) || owner(story).color; return { "--c": c, "--on": onColor(c) }; };
+  const Icon = ({ name, hot }) => h("span", { className: `tb-ic${hot ? " hot" : ""}`, title: ICONS[name][0], role: "img", "aria-label": ICONS[name][0] }, h("svg", { viewBox: "0 0 16 16", "aria-hidden": true }, h("path", { d: ICONS[name][1] })));
+
+  /** The agent's own picture when Workrooms has one, else their initial on white. */
+  function Avatar({ snap, who }) {
+    const [src, setSrc] = useState("");
+    useEffect(() => {
+      setSrc("");
+      const p = snap.status === "ready" && who.key ? snap.session.profiles : null;
+      if (!p || typeof p.snapshot !== "function") return undefined;
+      const look = () => { try { const pic = (p.snapshot().get(who.key) || {}).picture; setSrc(typeof pic === "string" && /^https:\/\//.test(pic) ? pic : ""); } catch {} };
+      look();
+      try { if (typeof p.ensure === "function") Promise.resolve(p.ensure([who.key])).catch(() => {}); } catch {}
+      try { return typeof p.subscribe === "function" ? p.subscribe(look) : undefined; } catch { return undefined; }
+    }, [snap.status, snap.session, who.key]);
+    const label = who.name || who.room || "";
+    return h("div", { className: "tb-av", "aria-hidden": true }, src ? h("img", { src, alt: "", onError: () => setSrc("") }) : (label.replace(/[^\p{L}\p{N}]/gu, "").slice(0, 1) || "•").toUpperCase());
+  }
 
   function Ask({ story, mark, snap, onAsked }) {
     const ask = story.ask;
@@ -292,55 +375,56 @@ export function apply(ctx) {
             h("p", { className: "tb-to" }, ask.chat ? h(React.Fragment, null, "Goes to ", h("b", null, who), ask.chatName ? h(React.Fragment, null, " in ", h("b", null, ask.chatName)) : " in the chat where this work lives", ". Nothing is sent until you press Send.") : h(React.Fragment, null, "Starts a new chat with ", h("b", null, who), ".")),
             h("textarea", { ref: box, className: "tb-edit", value: text, "aria-label": "The message to send", disabled: busy, onChange: (e) => setText(e.target.value), onKeyDown: (e) => { e.stopPropagation(); if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) go(); if (e.key === "Escape") setEditing(false); } }),
             h("div", { className: "tb-acts", style: { marginTop: 0 } },
-              h("button", { type: "button", className: "tb-btn", disabled: busy, onClick: () => { setEditing(false); setText(ask.prompt); setError(""); } }, "Cancel"),
-              h("button", { type: "button", className: "tb-btn go", disabled: busy || !text.trim(), onClick: go }, busy ? "Sending…" : "Send")))
+              h("button", { type: "button", className: "tb-btn go", disabled: busy || !text.trim(), onClick: go }, busy ? "Sending…" : "Send"),
+              h("button", { type: "button", className: "tb-btn", disabled: busy, onClick: () => { setEditing(false); setText(ask.prompt); setError(""); } }, "Cancel")))
         : h("div", { className: "tb-acts" },
             h("button", { type: "button", className: `tb-btn${on(mark.asked) ? "" : " go"}`, onClick: () => { setError(""); setEditing(true); } }, on(mark.asked) ? "Send another message" : ask.label || `Ask ${who}`),
             chat && h("button", { type: "button", className: "tb-btn", onClick: () => openChat(snap, chat).catch(fail) }, on(mark.asked) ? "Continue in the chat" : "Open the chat")),
       error && h("p", { className: "tb-err", role: "alert" }, error));
   }
 
-  function Story({ edition, index, dir, state, snap, mark: setMark, go, back }) {
+  /** One story as a split card: the words on the left, the colour and face of whoever owns the work on the right. */
+  function Card({ edition, index, open, toggle, state, snap, setMark, next }) {
     const story = edition.stories[index], key = storyKey(edition, story), m = state.s[key] || {};
-    const fail = () => {};
+    const who = owner(story), reviewed = on(m.reviewed);
     const byId = Object.fromEntries(story.evidence.map((e) => [e.id, e]));
-    const last = index === edition.stories.length - 1;
-    const reviewed = on(m.reviewed);
-    const next = () => (last ? back() : go(index + 1, "fwd"));
-    return h("article", { className: `tb-story ${dir || ""}` },
-      h("div", { className: "tb-top" },
-        h("button", { type: "button", className: "tb-link", onClick: back }, "← ", editionTitle(edition)),
-        h("span", { className: "tb-count", style: { margin: 0 } }, `${index + 1} of ${edition.stories.length}`)),
-      h(Tags, { story, mark: m }),
-      h("h1", null, story.headline),
-      h("p", { className: "tb-body" }, story.summary),
-      story.significance && h("p", { className: "tb-why" }, h("b", null, "Why it matters. "), story.significance),
-      story.atoms.length > 0 && h("div", null,
-        story.atoms.filter((a) => a.type === "metric").map((a, i) => h("div", { className: "tb-metric", key: `m${i}` },
-          h("b", null, `${a.value.toLocaleString()}${a.unit ? (a.unit.length <= 1 ? a.unit : ` ${a.unit}`) : ""}`),
-          h("span", null, a.label, a.period ? ` · ${a.period}` : ""),
-          a.baseline !== null && h("span", null, `was ${a.baseline.toLocaleString()}${a.baselinePeriod ? ` (${a.baselinePeriod})` : ""}`))),
-        story.atoms.filter((a) => a.type === "quote" || a.type === "note").map((a, i) => h("blockquote", { className: "tb-quote", key: `q${i}` }, a.type === "quote" ? `“${a.text}”` : a.text, a.evidenceIds[0] && byId[a.evidenceIds[0]] ? h("small", { style: { display: "block", marginTop: 6, opacity: 0.7 } }, byId[a.evidenceIds[0]].source) : null)),
-        story.atoms.filter((a) => a.type === "link" || a.type === "artifact").map((a, i) => h("p", { key: `l${i}`, style: { margin: "0 0 8px" } }, h("a", { className: "tb-a", href: a.url, target: "_blank", rel: "noreferrer" }, a.label, " ↗")))),
-      story.evidence.length > 0 && h(React.Fragment, null,
-        h("h3", { className: "tb-h" }, "Where this comes from"),
-        h("ul", { className: "tb-ev" }, story.evidence.map((e) => h("li", { key: e.id },
-          h("div", null, e.excerpt || e.source, h("small", null, [e.excerpt ? e.source : "", e.occurredAt ? when(e.occurredAt, new Date()) : ""].filter(Boolean).join(" · "))),
-          e.url ? h("a", { href: e.url, target: "_blank", rel: "noreferrer" }, "Open ↗") : e.chat ? h("button", { type: "button", onClick: () => openChat(snap, e.chat).catch(fail) }, "Open chat") : null)))),
-      story.decision && h("div", { className: "tb-dec" },
-        h("div", { className: "tb-meta" }, h("span", null, "◆ Your decision")),
-        h("p", null, story.decision.question),
-        story.decision.due && h("small", null, `Due ${story.decision.due}`)),
-      story.ask && h(Ask, { story, mark: m, snap, onAsked: (chat) => setMark(key, { asked: Date.now(), chat }) }),
-      h("div", { className: "tb-acts" },
-        reviewed
-          ? h("button", { type: "button", className: "tb-btn", onClick: () => setMark(key, { reviewed: -Date.now() }) }, "✓ Reviewed · undo")
-          : h("button", { type: "button", className: `tb-btn${story.ask && !on(m.asked) ? "" : " go"}`, onClick: () => { setMark(key, { reviewed: Date.now(), later: -Date.now() }); next(); } }, "Mark reviewed"),
-        !reviewed && h("button", { type: "button", className: "tb-btn", onClick: () => { setMark(key, { later: Date.now() }); next(); } }, "Review later")),
-      story.decision && h("p", { className: "tb-foot", style: { marginTop: 12 } }, "Marking this reviewed only says you've read it. It doesn't answer, approve or close anything."),
-      h("nav", { className: "tb-nav", "aria-label": "Stories" },
-        h("button", { type: "button", className: "tb-link", disabled: index === 0, style: index === 0 ? { visibility: "hidden" } : null, onClick: () => go(index - 1, "back") }, "← Previous"),
-        h("button", { type: "button", className: "tb-link", onClick: () => (last ? back() : go(index + 1, "fwd")) }, last ? "Back to the edition" : "Next →")));
+    const flags = [story.decision ? (on(m.asked) ? "Answer sent" : "Decision needed") : "", story.priority === "urgent" ? "Urgent" : "", story.carryOver ? "Carried over" : "", reviewed ? "Reviewed" : on(m.later) ? "Review later" : ""].filter(Boolean);
+    return h("article", { className: "tb-card", id: `tb-${story.id}`, style: tone(story, edition), "aria-label": story.headline },
+      h("div", { className: "tb-split" },
+        h("div", { className: "tb-left" },
+          h("span", { className: "tb-cat" }, story.category, flags.length > 0 && h("em", null, ` · ${flags.join(" · ")}`)),
+          h("h2", null, story.headline),
+          h("p", null, story.summary),
+          h("button", { type: "button", className: "tb-more", "aria-expanded": open, onClick: toggle }, h("i", { "aria-hidden": true }, open ? "−" : "+"), open ? "Less" : "More")),
+        h("div", { className: "tb-right" },
+          h("span", { className: "tb-num", "aria-hidden": true }, reviewed ? "✓" : index + 1),
+          h(Avatar, { snap, who }),
+          (who.name || who.room) && h("div", { className: "tb-who" }, who.name || who.room, who.name && who.room && h("small", null, who.room)))),
+      open && h("div", { className: "tb-open" },
+        story.significance && h("p", { className: "tb-why" }, h("b", null, "Why it matters. "), story.significance),
+        story.atoms.length > 0 && h("div", null,
+          story.atoms.filter((a) => a.type === "metric").map((a, i) => h("div", { className: "tb-metric", key: `m${i}` },
+            h("b", null, `${a.value.toLocaleString()}${a.unit ? (a.unit.length <= 1 ? a.unit : ` ${a.unit}`) : ""}`),
+            h("span", null, a.label, a.period ? ` · ${a.period}` : ""),
+            a.baseline !== null && h("span", null, `was ${a.baseline.toLocaleString()}${a.baselinePeriod ? ` (${a.baselinePeriod})` : ""}`))),
+          story.atoms.filter((a) => a.type === "quote" || a.type === "note").map((a, i) => h("blockquote", { className: "tb-quote", key: `q${i}` }, a.type === "quote" ? `“${a.text}”` : a.text, a.evidenceIds[0] && byId[a.evidenceIds[0]] ? h("small", { style: { display: "block", marginTop: 6, opacity: 0.6 } }, byId[a.evidenceIds[0]].source) : null)),
+          story.atoms.filter((a) => a.type === "link" || a.type === "artifact").map((a, i) => h("p", { key: `l${i}`, style: { margin: "0 0 8px" } }, h("a", { className: "tb-a", href: a.url, target: "_blank", rel: "noreferrer" }, a.label, " ↗")))),
+        story.evidence.length > 0 && h(React.Fragment, null,
+          h("h3", { className: "tb-h" }, "Where this comes from"),
+          h("ul", { className: "tb-ev" }, story.evidence.map((e) => h("li", { key: e.id },
+            h("div", null, e.excerpt || e.source, h("small", null, [e.excerpt ? e.source : "", e.occurredAt ? when(e.occurredAt, new Date()) : ""].filter(Boolean).join(" · "))),
+            e.url ? h("a", { href: e.url, target: "_blank", rel: "noreferrer" }, "Open ↗") : e.chat ? h("button", { type: "button", onClick: () => openChat(snap, e.chat).catch(() => {}) }, "Open chat") : null)))),
+        story.decision && h("div", { className: "tb-dec" },
+          h("span", null, "Your decision"),
+          h("p", null, story.decision.question),
+          story.decision.due && h("small", null, `Due ${story.decision.due}`)),
+        story.ask && h(Ask, { story, mark: m, snap, onAsked: (chat) => setMark(key, { asked: Date.now(), chat }) }),
+        h("div", { className: "tb-acts" },
+          reviewed
+            ? h("button", { type: "button", className: "tb-btn", onClick: () => setMark(key, { reviewed: -Date.now() }) }, "✓ Reviewed · undo")
+            : h("button", { type: "button", className: `tb-btn${story.ask && !on(m.asked) ? "" : " go"}`, onClick: () => { setMark(key, { reviewed: Date.now(), later: -Date.now() }); next(); } }, "Mark reviewed"),
+          !reviewed && h("button", { type: "button", className: "tb-btn", onClick: () => { setMark(key, { later: Date.now() }); next(); } }, "Review later")),
+        story.decision && h("p", { className: "tb-note" }, "Marking this reviewed only says you've read it. It doesn't answer, approve or close anything.")));
   }
 
   function Brief() {
@@ -350,7 +434,7 @@ export function apply(ctx) {
     const [error, setError] = useState("");
     const [state, setState] = useState(read);
     const [editionId, setEditionId] = useState(null);
-    const [view, setView] = useState({ story: -1, dir: "" });
+    const [view, setView] = useState({ cards: false, open: -1 });
     const live = useRef({ state, snap });
     live.current = { state, snap };
     const root = useRef(null);
@@ -402,62 +486,72 @@ export function apply(ctx) {
     const editions = brief ? brief.editions : [];
     const edition = editions.find((e) => e.id === editionId) || editions[0] || null;
     const now = new Date();
-    const go = (i, dir) => { setView({ story: i, dir }); if (root.current) { root.current.scrollTop = 0; root.current.focus({ preventScroll: true }); } };
-    const back = () => { setView({ story: -1, dir: "" }); if (root.current) root.current.scrollTop = 0; };
-    const story = edition && view.story >= 0 ? edition.stories[view.story] : null;
+    const calm = () => { try { return window.matchMedia("(prefers-reduced-motion: reduce)").matches; } catch { return false; } };
+    const reveal = (id) => setTimeout(() => { const el = root.current && root.current.querySelector(`#tb-${CSS_ESC(id)}`); if (el) el.scrollIntoView({ block: "start", behavior: calm() ? "auto" : "smooth" }); }, 30);
+    const go = (i) => { setView({ cards: true, open: i }); if (root.current) root.current.focus({ preventScroll: true }); if (edition && edition.stories[i]) reveal(edition.stories[i].id); };
+    const back = () => { setView({ cards: false, open: -1 }); if (root.current) root.current.scrollTop = 0; };
+    const story = edition && view.cards && view.open >= 0 ? edition.stories[view.open] : null;
     // Opening a story is "seen". It is never "reviewed": that takes the reader's own click.
     useEffect(() => { if (edition && story) { const k = storyKey(edition, story); if (!on((live.current.state.s[k] || {}).seen)) mark(k, { seen: Date.now() }); } }, [edition && edition.id, story && story.id]);
     const onKey = (e) => {
       if (!edition || e.metaKey || e.ctrlKey || e.altKey || /^(TEXTAREA|INPUT|SELECT)$/.test(e.target.tagName)) return;
-      if (view.story < 0) return;
-      if (e.key === "ArrowRight" && view.story < edition.stories.length - 1) { e.preventDefault(); go(view.story + 1, "fwd"); }
-      if (e.key === "ArrowLeft" && view.story > 0) { e.preventDefault(); go(view.story - 1, "back"); }
-      if (e.key === "Escape") { e.preventDefault(); back(); }
+      if (view.cards && e.key === "Escape") { e.preventDefault(); back(); }
     };
 
-    let body;
+    let body, wide = false;
     if (!brief) body = h("p", { className: "tb-empty" }, error ? `Couldn't load The Brief. ${error}` : ready ? "Loading the latest edition…" : "Connecting to Workrooms…");
     else if (!edition) body = h("p", { className: "tb-empty" }, "No edition has been published yet. The Brief comes out twice a day.");
-    else if (story) body = h(Story, { key: story.id, edition, index: view.story, dir: view.dir, state, snap, mark, go, back });
     else {
       const p = progress(edition, state), cov = coverage(edition);
       const marks = (s) => state.s[storyKey(edition, s)] || {};
-      const rail = edition.stories.length > 0 && h(React.Fragment, null,
-        h("div", { className: "tb-rail", role: "group", "aria-label": `${p.reviewed} of ${p.total} stories reviewed` }, edition.stories.map((s, i) => h("button", { key: s.id, type: "button", className: `tb-seg${on(marks(s).reviewed) ? " rev" : ""}`, title: s.headline, "aria-label": `Story ${i + 1}: ${s.headline}${on(marks(s).reviewed) ? " (reviewed)" : ""}`, onClick: () => go(i, "") }))),
-        h("p", { className: "tb-count" }, `${p.reviewed} of ${p.total} reviewed`, p.decisions ? ` · ${p.decisions} ${p.decisions === 1 ? "decision needs" : "decisions need"} you` : ""));
-      const row = (s, i) => h("li", { key: s.id }, h("button", { type: "button", className: "tb-row", onClick: () => go(i, "") },
-        h("span", { className: `tb-n${on(marks(s).reviewed) ? " rev" : ""}`, "aria-hidden": true }, on(marks(s).reviewed) ? "✓" : i + 1),
-        h("span", { style: { minWidth: 0 } }, h(Tags, { story: s, mark: marks(s) }), h("b", null, s.headline), h("span", { className: "s" }, s.summary), on(marks(s).reviewed) && h("span", { className: "s", style: { fontSize: 12.5 } }, "Reviewed"))));
-      const lead = edition.stories[0];
-      const first = edition.stories.findIndex((s) => !on(marks(s).reviewed));
-      body = h(React.Fragment, null,
-        h("div", { className: "tb-kick" },
-          h("span", null, editionDate(edition)),
-          brief.business && h("span", null, brief.business),
-          editions.length > 1 && h("select", { "aria-label": "Edition", value: edition.id, onChange: (e) => { setEditionId(e.target.value); back(); } },
-            editions.map((e) => h("option", { key: e.id, value: e.id }, `${editionDate(e)} · ${e.kind === "morning" ? "Morning" : "Evening"}`)))),
-        h("h1", { className: "tb-h1" }, editionTitle(edition)),
-        h("p", { className: "tb-sub" }, [edition.windowStart ? `Since ${when(edition.windowStart, now)}` : "", `Published ${when(edition.publishedAt, now)}`].filter(Boolean).join(" · ")),
-        cov.gap && h("p", { className: "tb-warn", role: "status" }, "Some sources couldn't be read for this edition, so it may be missing things: ", cov.bad.map((c) => `${c.source} (${c.status}${c.note ? `: ${c.note}` : ""})`).join("; "), "."),
-        rail,
-        edition.stories.length === 0 && h("div", { className: "tb-done" }, h("h2", null, cov.gap ? "Nothing to report from what could be read" : "No material changes"), h("p", null, cov.gap ? "This is not an all-clear: see the sources above." : "Nothing that matters changed in this window.")),
-        p.done && h("div", { className: "tb-done", role: "status" },
-          h("div", { className: "tb-check", "aria-hidden": true }, "✓"),
-          h("h2", null, cov.gap ? "You've reviewed this edition" : "You're caught up."),
-          h("p", null, `${p.total} ${p.total === 1 ? "update" : "updates"} reviewed`, p.decisions ? ` · ${p.decisions} ${p.decisions === 1 ? "decision" : "decisions"} outstanding` : ""),
-          edition.nextScheduledAt && edition === editions[0] && new Date(edition.nextScheduledAt) > now && h("p", null, `Next edition: ${when(edition.nextScheduledAt, now)}`)),
-        lead && h("button", { type: "button", className: "tb-lead", onClick: () => go(0, "") },
-          h(Tags, { story: lead, mark: marks(lead) }), h("h2", null, lead.headline), h("p", null, lead.summary),
-          on(marks(lead).reviewed) && h("p", { style: { fontSize: 12.5, marginTop: 8 } }, "✓ Reviewed")),
-        edition.stories.length > 1 && h("ol", { className: "tb-list" }, edition.stories.slice(1).map((s, i) => row(s, i + 1))),
-        !p.done && first >= 0 && edition.stories.length > 0 && h("div", { className: "tb-acts" }, h("button", { type: "button", className: "tb-btn go", onClick: () => go(first, "") }, p.reviewed ? "Continue reading" : "Start reading")),
-        h("p", { className: "tb-foot" },
-          cov.all.length > 0 && h(React.Fragment, null, h("b", null, "Read for this edition: "), cov.all.map((c) => (c.status === "ok" ? c.source : `${c.source} (${c.status})`)).join(", "), ". "),
-          edition.nextScheduledAt && edition === editions[0] && !p.done && new Date(edition.nextScheduledAt) > now && `Next edition ${when(edition.nextScheduledAt, now)}.`),
-        error && h("p", { className: "tb-err" }, `Couldn't check for a newer edition. ${error}`));
+      const n = edition.stories.length;
+      if (view.cards && n > 0) {
+        wide = true;
+        const after = (i) => () => { const j = edition.stories.findIndex((s, k) => k > i && !on(marks(s).reviewed) && !on(marks(s).later)); if (j >= 0) go(j); else back(); };
+        body = h(React.Fragment, null,
+          h("div", { className: "tb-top" },
+            h("button", { type: "button", className: "tb-link", onClick: back }, "← ", editionTitle(edition)),
+            h("span", { className: "tb-sub" }, `You've read ${p.reviewed} of ${p.total}`)),
+          edition.stories.map((s, i) => h(Card, { key: s.id, edition, index: i, open: view.open === i, toggle: () => setView({ cards: true, open: view.open === i ? -1 : i }), state, snap, setMark: mark, next: after(i) })),
+          h("div", { className: "tb-acts", style: { justifyContent: "center" } }, h("button", { type: "button", className: "tb-btn", onClick: back }, "Back to the edition")));
+      } else {
+        const row = (s, i) => {
+          const m = marks(s), rev = on(m.reviewed), src = sources(s);
+          return h("li", { key: s.id }, h("button", { type: "button", className: "tb-row", style: tone(s, edition), onClick: () => go(i) },
+            h("span", { className: `tb-n${rev ? " rev" : ""}`, "aria-hidden": true }, i + 1),
+            h("span", { style: { minWidth: 0 } },
+              h("span", { className: "tb-cat" }, s.category, s.decision && h("em", null, on(m.asked) ? " · Answer sent" : " · Needs you")),
+              h("b", null, s.headline),
+              h("span", { className: "tb-src" }, [src, rev ? "Reviewed" : on(m.later) ? "Review later" : ""].filter(Boolean).join(" · ") || " "),
+              h("span", { className: "tb-ics" }, glyphs(s).map((g) => h(Icon, { key: g, name: g, hot: g === "decision" && !on(m.asked) }))))));
+        };
+        const R = 118;
+        body = h(React.Fragment, null,
+          h("div", { className: "tb-kick" },
+            h("span", null, editionDate(edition)),
+            brief.business && h("span", null, brief.business),
+            editions.length > 1 && h("select", { "aria-label": "Edition", value: edition.id, onChange: (e) => { setEditionId(e.target.value); back(); } },
+              editions.map((e) => h("option", { key: e.id, value: e.id }, `${editionDate(e)} · ${e.kind === "morning" ? "Morning" : "Evening"}`)))),
+          h("h1", { className: "tb-h1" }, editionTitle(edition)),
+          h("p", { className: "tb-sub" }, [edition.windowStart ? `Since ${when(edition.windowStart, now)}` : "", `Published ${when(edition.publishedAt, now)}`].filter(Boolean).join(" · ")),
+          cov.bad.length > 0 && h("p", { className: "tb-warn", role: "status" }, cov.gap ? "This edition may be missing things. Not fully read: " : "Not fully read: ", cov.bad.map((c) => `${c.source} (${c.note || c.status})`).join("; "), "."),
+          n > 0 && h("ol", { className: "tb-list" }, edition.stories.map(row)),
+          n > 0 && h("div", { className: "tb-ring", role: "group", "aria-label": `You've read ${p.reviewed} of ${p.total}` },
+            edition.stories.map((s, i) => { const a = (i / n) * 2 * Math.PI - Math.PI / 2, rev = on(marks(s).reviewed); return h("button", { key: s.id, type: "button", className: `tb-dot${rev ? " rev" : ""}`, style: { ...tone(s, edition), left: `${150 + R * Math.cos(a)}px`, top: `${150 + R * Math.sin(a)}px` }, title: s.headline, "aria-label": `Story ${i + 1}: ${s.headline}${rev ? " (reviewed)" : ""}`, onClick: () => go(i) }, i + 1); }),
+            h("div", { className: "tb-mid" }, h("span", null, "You've read"), h("p", { className: "tb-count" }, `${p.reviewed} of ${p.total}`))),
+          n === 0 && h("div", { className: "tb-done", style: { marginTop: 70 } }, h("h2", null, cov.gap ? "Nothing to report from what could be read" : "No material changes"), h("p", null, cov.gap ? "This is not an all-clear: see what wasn't read, above." : "Nothing that matters changed in this window.")),
+          p.done && h("div", { className: "tb-done", role: "status" },
+            h("h2", null, cov.gap ? "You've reviewed this edition" : "You're caught up."),
+            h("p", null, `${p.total} ${p.total === 1 ? "update" : "updates"} reviewed`, p.decisions ? ` · ${p.decisions} ${p.decisions === 1 ? "decision" : "decisions"} outstanding` : "")),
+          h("p", { className: "tb-foot" },
+            !p.done && p.decisions > 0 && h(React.Fragment, null, h("b", null, `${p.decisions} ${p.decisions === 1 ? "decision needs" : "decisions need"} you`), ". "),
+            edition.nextScheduledAt && edition === editions[0] && new Date(edition.nextScheduledAt) > now && `Next edition ${when(edition.nextScheduledAt, now)}.`),
+          error && h("p", { className: "tb-err", style: { textAlign: "center" } }, `Couldn't check for a newer edition. ${error}`));
+      }
     }
-    return h("div", { className: "tb", ref: root, tabIndex: -1, onKeyDown: onKey }, h("style", null, CSS), h("div", { className: "tb-in" }, body));
+    return h("div", { className: "tb", ref: root, tabIndex: -1, onKeyDown: onKey }, h("style", null, CSS), h("div", { className: `tb-in${wide ? " wide" : ""}` }, body));
   }
 
   ctx.pages.register({ id: "brief", title: "The Brief", primary: true, component: Brief });
 }
+const CSS_ESC = (id) => id.replace(/[^\w-]/g, "\\$&");
