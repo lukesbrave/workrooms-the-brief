@@ -1,0 +1,56 @@
+// node --test tests/*.mjs
+import test from "node:test";
+import assert from "node:assert/strict";
+import { parseBrief, parseState, mergeState, pruneState, progress, storyKey, when, coverage, emptyState, stable, editionTitle } from "../plugin.js";
+import { brief, morning } from "./fixtures.mjs";
+
+const b = parseBrief(JSON.stringify(brief));
+const ed = (id) => b.editions.find((e) => e.id === id);
+
+test("editions come newest first and keep only usable stories", () => {
+  assert.deepEqual(b.editions.map((e) => e.id), ["2031-03-05-evening", "2031-03-05-morning", "2031-03-04-evening", "2031-03-04-morning"]);
+  assert.equal(ed("2031-03-05-morning").stories.length, 4);
+  assert.equal(editionTitle(b.editions[0]), "Evening Brief");
+  const bad = parseBrief(JSON.stringify({ editions: [{ ...morning, id: "x", stories: [{ id: "a", headline: "H" }, { id: "b", headline: "H", summary: "S" }, { id: "b", headline: "H2", summary: "S" }, null] }, { id: "no-kind", publishedAt: "2031-01-01T00:00:00Z" }] }));
+  assert.equal(bad.editions.length, 1);
+  assert.deepEqual(bad.editions[0].stories.map((s) => s.id), ["b"]);
+  assert.deepEqual(parseBrief("# some text").editions, []);
+});
+test("no more than ten stories, and unsafe links are dropped", () => {
+  const many = { ...morning, stories: Array.from({ length: 14 }, (_, i) => ({ id: `s${i}`, headline: "H", summary: "S", evidence: [{ id: "e", source: "x", url: "javascript:alert(1)" }], atoms: [{ type: "link", label: "l", url: "http://insecure.example" }], ask: { prompt: "p", chat: "nope", thread: "a".repeat(64) } })) };
+  const e = parseBrief(JSON.stringify({ editions: [many] })).editions[0];
+  assert.equal(e.stories.length, 10);
+  assert.equal(e.stories[0].evidence[0].url, "");
+  assert.equal(e.stories[0].atoms.length, 0);
+  assert.equal(e.stories[0].ask.chat, ""); assert.equal(e.stories[0].ask.thread, "");
+});
+test("progress: reviewed is separate from seen, and a decision stays open until answered", () => {
+  const e = ed("2031-03-05-morning"), st = emptyState();
+  assert.deepEqual(progress(e, st), { total: 4, reviewed: 0, later: 0, decisions: 2, done: false });
+  st.s[storyKey(e, e.stories[0])] = { seen: 5 };
+  assert.equal(progress(e, st).reviewed, 0);
+  for (const s of e.stories) st.s[storyKey(e, s)] = { reviewed: 10 };
+  const p = progress(e, st);
+  assert.equal(p.done, true); assert.equal(p.decisions, 2); // reviewed all, both decisions still open
+  st.s[storyKey(e, e.stories[0])].asked = 11;
+  assert.equal(progress(e, st).decisions, 1);
+  assert.equal(progress(ed("2031-03-04-evening"), st).done, false); // an empty edition is never "caught up" by counting
+});
+test("marks merge by latest time, and an undo beats an older review", () => {
+  const a = { v: 1, s: { "e/s": { reviewed: 100, seen: 50 } } }, c = { v: 1, s: { "e/s": { reviewed: -200 }, "e/t": { later: 5 } } };
+  const m = mergeState(a, c);
+  assert.equal(m.s["e/s"].reviewed, -200); assert.equal(m.s["e/s"].seen, 50); assert.equal(m.s["e/t"].later, 5);
+  assert.equal(stable(mergeState(c, a)), stable(m));
+  assert.deepEqual(parseState("junk"), emptyState());
+  assert.deepEqual(parseState(JSON.stringify({ v: 1, s: { "bad key": { seen: 1 }, "e/s": { seen: "x", reviewed: 3 } } })).s, { "e/s": { reviewed: 3 } });
+  assert.deepEqual(Object.keys(pruneState({ v: 1, s: { "2031-03-05-morning/a": { seen: 1 }, "gone/a": { seen: 1 } } }, b.editions).s), ["2031-03-05-morning/a"]);
+});
+test("when and coverage", () => {
+  const now = new Date(2031, 2, 5, 9, 0);
+  assert.equal(when(new Date(2031, 2, 5, 18, 0).toISOString(), now), "today at 18:00");
+  assert.equal(when(new Date(2031, 2, 4, 18, 0).toISOString(), now), "yesterday at 18:00");
+  assert.equal(when(new Date(2031, 2, 6, 5, 0).toISOString(), now), "tomorrow at 05:00");
+  assert.equal(when(new Date(2031, 2, 1, 5, 0).toISOString(), now), "Saturday 1 March at 05:00");
+  assert.equal(coverage(ed("2031-03-05-morning")).gap, false); // partial is shown but isn't a gap
+  assert.equal(coverage(ed("2031-03-04-morning")).gap, true);
+});

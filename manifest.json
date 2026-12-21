@@ -1,0 +1,1 @@
+{ "id": "bravebrand.the-brief", "name": "The Brief", "apiVersion": 1, "description": "A finite, twice-daily digest of what changed across your business and what needs your decision. A handful of stories, then you're caught up.", "discovery": { "category": "productivity", "tags": ["digest", "briefing", "daily"] } }
