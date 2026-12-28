@@ -1,7 +1,7 @@
 // node --test tests/*.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseBrief, parseState, mergeState, pruneState, progress, storyKey, when, coverage, emptyState, stable, editionTitle } from "../plugin.js";
+import { parseBrief, parseState, mergeState, pruneState, progress, storyKey, when, coverage, emptyState, stable, editionTitle, inkColor, contrast, isDark } from "../plugin.js";
 import { brief, morning } from "./fixtures.mjs";
 
 const b = parseBrief(JSON.stringify(brief));
@@ -65,4 +65,20 @@ test("stories take the colour of their room, and rooms in one edition do not sha
   assert.equal(onColor("#1e9bf5"), "#ffffff");
   assert.deepEqual(glyphs(ed.stories[0]), ["decision", "number", "chat", "link"]);
   assert.equal(sources(ed.stories[0]), "GitHub, Engineering chat");
+});
+
+test("story colours stay readable as text on light and dark", () => {
+  for (const c of ["#1e9bf5", "#ff9a1a", "#ffd633", "#2fc46b", "#f0338a", "#19b59a", "#8e6bf2", "#f25a3c", "#000000", "#ffffff"]) {
+    assert.ok(contrast(inkColor(c, false), "#ffffff") >= 4.5, `${c} on light`);
+    assert.ok(contrast(inkColor(c, true), "#000000") >= 4.5, `${c} on dark`);
+  }
+});
+
+test("light or dark comes from the app's colour scheme, else from its text colour", () => {
+  const doc = { documentElement: "html", body: "body" };
+  const view = (colorScheme, color) => ({ getComputedStyle: (el) => (el === "html" ? { colorScheme } : { color }) });
+  assert.equal(isDark(doc, view("dark", "rgb(0, 0, 0)")), true);
+  assert.equal(isDark(doc, view("light", "rgb(255, 255, 255)")), false);
+  assert.equal(isDark(doc, view("normal", "rgb(238, 238, 238)")), true);
+  assert.equal(isDark(doc, view("normal", "rgb(17, 17, 17)")), false);
 });

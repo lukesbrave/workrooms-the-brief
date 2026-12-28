@@ -191,6 +191,23 @@ export function onColor(hexColor) {
   const v = parseInt(hexColor.slice(1), 16), r = (v >> 16) & 255, g = (v >> 8) & 255, b = v & 255;
   return (r * 299 + g * 587 + b * 114) / 1000 > 150 ? "#111111" : "#ffffff";
 }
+const rgb = (c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
+const lum = (c) => rgb(c).map((v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }).reduce((t, v, i) => t + v * [0.2126, 0.7152, 0.0722][i], 0);
+export const contrast = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+/** The story's colour as text: nudged darker on light, lighter on dark, only as far as it takes to read well. */
+export function inkColor(color, dark) {
+  const end = dark ? 255 : 0, ground = dark ? "#1c1c1c" : "#f0f0f0";
+  let out = color;
+  for (let t = 0.05; contrast(out, ground) < 4.5 && t < 1; t += 0.05) out = `#${rgb(color).map((v) => Math.round(v + (end - v) * t).toString(16).padStart(2, "0")).join("")}`;
+  return out;
+}
+/** Whether Workrooms is showing its dark theme: the page's own colour scheme, else how light its text is. */
+export function isDark(doc, view) {
+  const css = view.getComputedStyle(doc.documentElement), scheme = (css.colorScheme || "").trim();
+  if (scheme === "dark" || scheme === "light") return scheme === "dark";
+  const m = /rgba?\((\d+)[, ]+(\d+)[, ]+(\d+)/.exec(view.getComputedStyle(doc.body).color || "");
+  return m ? (m[1] * 299 + m[2] * 587 + m[3] * 114) / 1000 > 128 : false;
+}
 /** The little icons under a headline: what kind of material the story holds. */
 export function glyphs(story) {
   const out = [];
@@ -212,89 +229,104 @@ const read = () => { try { return parseState(localStorage.getItem(KEY) || ""); }
 const write = (x) => { try { localStorage.setItem(KEY, stable(x)); } catch {} };
 
 const CSS = `
-.tb{height:100%;overflow:auto;background:#000;color:#fff;outline:none;-webkit-font-smoothing:antialiased}
+.tb{--bg:#fff;--fg:#111;--body:rgba(0,0,0,.76);--dim:rgba(0,0,0,.6);--line:rgba(0,0,0,.13);--edge:rgba(0,0,0,.3);--hover:rgba(0,0,0,.035);--tint:9%;--err:#b3261e;height:100%;overflow:auto;background:var(--bg);color:var(--fg);outline:none;font-family:"Helvetica Neue",Helvetica,-apple-system,"Segoe UI",Arial,sans-serif;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale}
+.tb.dark{--bg:#000;--fg:#fff;--body:rgba(255,255,255,.8);--dim:rgba(255,255,255,.56);--line:rgba(255,255,255,.15);--edge:rgba(255,255,255,.36);--hover:rgba(255,255,255,.05);--tint:13%;--err:#ff7a6b}
 .tb *{box-sizing:border-box}
-.tb-in{max-width:720px;margin:0 auto;padding:52px 28px 80px}
+.tb-in{max-width:720px;margin:0 auto;padding:56px 28px 96px}
 .tb-in.wide{max-width:980px}
-.tb-kick{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;font-size:13.5px;color:rgba(255,255,255,.5);margin:0 0 8px}
-.tb-kick select{font:inherit;color:inherit;background:transparent;border:1px solid rgba(255,255,255,.22);border-radius:8px;padding:2px 6px;max-width:100%}
-.tb-h1{font-size:44px;line-height:1.08;font-weight:600;letter-spacing:-.02em;margin:0 0 8px}
-.tb-sub{font-size:14.5px;color:rgba(255,255,255,.5);margin:0}
-.tb-warn{font-size:13px;line-height:1.45;color:rgba(255,255,255,.42);margin:10px 0 0}
-.tb-list{list-style:none;margin:28px 0 0;padding:0;border-top:1px solid rgba(255,255,255,.12)}
-.tb-row{display:grid;grid-template-columns:42px 1fr;width:100%;text-align:left;font:inherit;color:inherit;cursor:pointer;border:0;border-bottom:1px solid rgba(255,255,255,.12);background:transparent;padding:22px 6px 20px;transition:background .15s ease}
-.tb-row:hover{background:rgba(255,255,255,.045)}
-.tb-row:focus-visible,.tb-dot:focus-visible,.tb-more:focus-visible,.tb-btn:focus-visible,.tb-link:focus-visible{outline:2px solid #fff;outline-offset:3px}
-.tb-n{width:28px;height:28px;border-radius:99px;border:1.5px solid var(--c);color:var(--c);display:flex;align-items:center;justify-content:center;font-size:13.5px;font-weight:500;margin-top:1px}
-.tb-n.rev{background:var(--c);color:var(--on)}
-.tb-cat{display:block;font-size:15.5px;font-weight:500;color:var(--c);margin:3px 0 5px}
-.tb-cat em{font-style:normal;color:rgba(255,255,255,.55);font-weight:400}
-.tb-row b{display:block;font-size:27px;line-height:1.2;font-weight:300;letter-spacing:-.005em}
-.tb-src{display:block;font-size:13px;color:rgba(255,255,255,.36);margin:8px 0 10px}
+.tb-kick{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;font-size:14px;color:var(--dim);margin:0 0 10px}
+.tb-kick select{font:inherit;color:inherit;background:transparent;border:1px solid var(--edge);border-radius:8px;padding:2px 6px;max-width:100%}
+.tb-kick option{color:#111;background:#fff}
+.tb-h1{font-family:inherit;color:inherit;font-size:46px;line-height:1.1;font-weight:300;letter-spacing:-.02em;margin:0 0 10px}
+.tb-sub{font-size:14.5px;color:var(--dim);margin:0}
+.tb-warn{font-size:13px;line-height:1.5;color:var(--dim);margin:12px 0 0}
+.tb-list{list-style:none;margin:34px 0 0;padding:0;border-top:1px solid var(--line)}
+.tb-row{display:grid;grid-template-columns:46px 1fr;width:100%;text-align:left;font:inherit;color:inherit;cursor:pointer;border:0;border-bottom:1px solid var(--line);background:transparent;padding:26px 6px 24px;transition:background .15s ease}
+.tb-row:hover{background:var(--hover)}
+.tb-row:focus-visible,.tb-dot:focus-visible,.tb-more:focus-visible,.tb-btn:focus-visible,.tb-link:focus-visible,.tb-a:focus-visible{outline:2px solid var(--fg);outline-offset:3px}
+.tb-n{width:28px;height:28px;border-radius:99px;border:1.5px solid var(--ink);color:var(--ink);display:flex;align-items:center;justify-content:center;font-size:13.5px;font-weight:500;margin-top:1px}
+.tb-n.rev{background:var(--c);border-color:var(--c);color:var(--on)}
+.tb-cat{display:block;font-size:15.5px;font-weight:500;color:var(--ink);margin:4px 0 7px}
+.tb-cat em{font-style:normal;color:var(--dim);font-weight:400}
+.tb-row b{display:block;font-size:27px;line-height:1.24;font-weight:300;letter-spacing:-.005em}
+.tb-src{display:block;font-size:13px;color:var(--dim);margin:10px 0 12px}
 .tb-ics{display:flex;gap:7px}
-.tb-ic{width:24px;height:24px;border-radius:99px;border:1px solid rgba(255,255,255,.5);display:flex;align-items:center;justify-content:center;color:rgba(255,255,255,.75)}
-.tb-ic.hot{border-color:var(--c);color:var(--c)}
-.tb-ic svg{width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
-.tb-ring{position:relative;width:300px;height:300px;margin:44px auto 0}
-.tb-dot{position:absolute;width:32px;height:32px;margin:-16px 0 0 -16px;border-radius:99px;border:1.5px solid rgba(255,255,255,.4);background:transparent;color:rgba(255,255,255,.55);font:inherit;font-size:13.5px;font-weight:500;cursor:pointer;padding:0;transition:transform .15s ease,background .2s ease}
+.tb-ic{width:24px;height:24px;border-radius:99px;border:1px solid var(--edge);display:flex;align-items:center;justify-content:center;color:var(--dim)}
+.tb-ic.hot{border-color:var(--ink);color:var(--ink)}
+.tb-ic svg{width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round}
+.tb-ring{position:relative;width:300px;height:300px;margin:52px auto 0}
+.tb-dot{position:absolute;width:32px;height:32px;margin:-16px 0 0 -16px;border-radius:99px;border:1.5px solid var(--edge);background:transparent;color:var(--dim);font:inherit;font-size:13.5px;font-weight:500;cursor:pointer;padding:0;transition:transform .15s ease,background .2s ease}
 .tb-dot:hover{transform:scale(1.14)}
 .tb-dot.rev{background:var(--c);border-color:var(--c);color:var(--on)}
 .tb-mid{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:none}
-.tb-mid span{font-size:15px;color:rgba(255,255,255,.85)}
-.tb-count{font-size:40px;line-height:1.1;font-weight:200;color:rgba(255,255,255,.85);margin:2px 0 0}
-.tb-done{text-align:center;margin:18px 0 0;animation:tb-in .3s ease}
-.tb-done h2{font-size:24px;font-weight:600;margin:0 0 6px}
-.tb-done p,.tb-foot{font-size:14px;line-height:1.5;color:rgba(255,255,255,.5);margin:0}
-.tb-foot{text-align:center;margin-top:14px}
-.tb-foot b{font-weight:500;color:rgba(255,255,255,.75)}
-.tb-top{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:0 0 26px}
-.tb-link{border:0;background:none;color:rgba(255,255,255,.6);font:inherit;font-size:14.5px;cursor:pointer;padding:6px 0}
-.tb-link:hover{color:#fff}
-.tb-card{border-radius:30px;overflow:hidden;margin:0 0 30px;background:color-mix(in srgb,var(--c) 13%,#0a0a0a);scroll-margin-top:24px;animation:tb-in .3s ease both}
-.tb-split{display:grid;grid-template-columns:1fr 1fr;min-height:400px}
-.tb-left{display:flex;flex-direction:column;padding:48px 48px 40px}
-.tb-left .tb-cat{margin:0 0 14px;font-size:14px}
-.tb-left h2{font-size:33px;line-height:1.14;font-weight:600;letter-spacing:-.015em;margin:0 0 14px}
-.tb-left p{font-size:15.5px;line-height:1.5;margin:0;color:rgba(255,255,255,.88);max-width:34em}
-.tb-more{display:inline-flex;align-items:center;gap:9px;margin-top:auto;padding:26px 0 0;border:0;background:none;color:var(--c);font:inherit;font-size:14.5px;cursor:pointer;align-self:flex-start}
-.tb-more i{width:24px;height:24px;border-radius:99px;border:1.5px solid var(--c);display:flex;align-items:center;justify-content:center;font-style:normal;font-size:17px;line-height:1;padding-bottom:1px}
-.tb-right{background:var(--c);color:var(--on);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:28px;text-align:center;position:relative}
-.tb-num{position:absolute;top:22px;right:24px;width:30px;height:30px;border-radius:99px;border:1.5px solid currentColor;display:flex;align-items:center;justify-content:center;font-size:13.5px;font-weight:600;opacity:.8}
-.tb-av{width:124px;height:124px;border-radius:29px;background:#fff;overflow:hidden;display:flex;align-items:center;justify-content:center;font-size:44px;font-weight:650;color:var(--c);box-shadow:0 10px 30px rgba(0,0,0,.18)}
+.tb-mid span{font-size:15px;color:var(--body)}
+.tb-count{font-size:42px;line-height:1.1;font-weight:200;color:var(--fg);margin:4px 0 0}
+.tb-done{text-align:center;margin:22px 0 0;animation:tb-in .3s ease}
+.tb-done h2{font-family:inherit;color:inherit;font-size:26px;font-weight:300;margin:0 0 8px}
+.tb-done p,.tb-foot{font-size:14px;line-height:1.5;color:var(--dim);margin:0}
+.tb-foot{text-align:center;margin-top:16px}
+.tb-foot b{font-weight:500;color:var(--body)}
+.tb-top{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:0 0 30px}
+.tb-link{border:0;background:none;color:var(--dim);font:inherit;font-size:14.5px;cursor:pointer;padding:6px 0}
+.tb-link:hover{color:var(--fg)}
+.tb-card{margin:0 0 36px;scroll-margin-top:28px;animation:tb-in .3s ease both}
+.tb-split{display:grid;grid-template-columns:1.25fr 1fr;min-height:440px;border-radius:30px;overflow:hidden;background:color-mix(in srgb,var(--c) var(--tint),var(--bg))}
+.tb-left{display:flex;flex-direction:column;padding:56px 52px 46px 56px}
+.tb-left .tb-cat{margin:0 0 18px;font-size:15px}
+.tb-left h2{font-family:inherit;color:inherit;font-size:36px;line-height:1.2;font-weight:300;letter-spacing:-.012em;margin:0 0 22px;text-wrap:pretty}
+.tb-left p{font-size:17px;line-height:1.6;margin:0;color:var(--body);max-width:32em}
+.tb-more{display:inline-flex;align-items:center;gap:10px;margin-top:auto;padding:34px 0 0;border:0;background:none;color:var(--ink);font:inherit;font-size:15px;cursor:pointer;align-self:flex-start}
+.tb-more i{position:relative;width:26px;height:26px;border-radius:99px;border:1.5px solid var(--ink)}
+.tb-more i::before,.tb-more i::after{content:"";position:absolute;left:50%;top:50%;width:11px;height:1.5px;margin:-.75px 0 0 -5.5px;background:var(--ink)}
+.tb-more i::after{transform:rotate(90deg)}
+.tb-more[aria-expanded=true] i::after{display:none}
+.tb-right{background:var(--c);color:var(--on);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:28px;text-align:center;position:relative}
+.tb-num{position:absolute;top:24px;right:26px;width:30px;height:30px;border-radius:99px;border:1.5px solid currentColor;display:flex;align-items:center;justify-content:center;font-size:13.5px;font-weight:500;opacity:.85}
+.tb-av{flex:none;width:124px;height:124px;border-radius:29px;background:#fff;overflow:hidden;display:flex;align-items:center;justify-content:center;font-size:46px;font-weight:300;color:#111;box-shadow:0 10px 30px rgba(0,0,0,.16)}
 .tb-av img{width:100%;height:100%;object-fit:cover;display:block}
-.tb-who{font-size:15px;font-weight:600;line-height:1.35}
-.tb-who small{display:block;font-size:13px;font-weight:400;opacity:.75}
-.tb-open{padding:6px 48px 44px;animation:tb-in .25s ease}
-.tb-why{font-size:16px;line-height:1.55;margin:0 0 22px;padding-left:14px;border-left:3px solid var(--c);color:rgba(255,255,255,.75);max-width:44em}
-.tb-why b{color:#fff;font-weight:600}
-.tb-h{font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:rgba(255,255,255,.45);margin:26px 0 8px}
-.tb-metric{display:inline-block;vertical-align:top;margin:0 30px 12px 0}
-.tb-metric b{display:block;font-size:34px;line-height:1.1;font-weight:600;color:var(--c)}
-.tb-metric span{display:block;font-size:13px;line-height:1.4;color:rgba(255,255,255,.55)}
-.tb-quote{margin:0 0 12px;padding:13px 17px;border-radius:14px;background:rgba(255,255,255,.07);font-size:15.5px;line-height:1.5;max-width:44em}
+.tb-who{font-size:15px;font-weight:500;line-height:1.4}
+.tb-who small{display:block;font-size:13.5px;font-weight:400;opacity:.8}
+.tb-open{max-width:640px;margin:0 auto;padding:64px 0 72px;animation:tb-in .25s ease}
+.tb-sec{padding:0 0 48px}
+.tb-sec + .tb-sec{border-top:1px solid var(--line);padding-top:44px}
+.tb-sec:last-child{padding-bottom:0}
+.tb-h{font-family:inherit;font-size:15px;line-height:1.4;font-weight:500;color:var(--ink);margin:0 0 16px}
+.tb-why{font-size:22px;line-height:1.58;font-weight:300;margin:0;color:var(--fg);text-wrap:pretty}
+.tb-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:40px 36px}
+.tb-metric b{display:block;font-size:60px;line-height:1;font-weight:200;letter-spacing:-.03em;color:var(--ink);margin:0 0 14px}
+.tb-metric b small{font-size:.42em;font-weight:300;letter-spacing:0;margin-left:.28em}
+.tb-metric span{display:block;font-size:15px;line-height:1.5;color:var(--body)}
+.tb-metric span + span{color:var(--dim)}
+.tb-quote{margin:0;padding:0;border:0;background:none;color:var(--fg);font-size:26px;line-height:1.45;font-weight:300;text-wrap:pretty}
+.tb-quote + .tb-quote{margin-top:36px}
+.tb-quote.note{font-size:18px;line-height:1.65;font-weight:400;color:var(--body)}
+.tb-quote small{display:block;margin-top:14px;font-size:14px;font-weight:400;line-height:1.5;color:var(--dim)}
 .tb-ev{list-style:none;margin:0;padding:0}
-.tb-ev li{display:flex;gap:14px;align-items:baseline;justify-content:space-between;padding:10px 0;border-bottom:1px solid rgba(255,255,255,.1);font-size:14.5px;line-height:1.45}
-.tb-ev small{display:block;font-size:12.5px;color:rgba(255,255,255,.45)}
-.tb-ev a,.tb-ev button,.tb-a{flex:none;border:0;background:none;font:inherit;font-size:13.5px;color:var(--c);text-decoration:none;cursor:pointer;padding:0}
-.tb-ev a:hover,.tb-ev button:hover,.tb-a:hover{text-decoration:underline}
-.tb-dec{border:1.5px solid var(--c);border-radius:18px;padding:18px 22px;margin:26px 0 0}
-.tb-dec span{font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--c)}
-.tb-dec p{margin:6px 0 0;font-size:18px;line-height:1.4;font-weight:600}
-.tb-dec small{display:block;margin-top:6px;font-size:13.5px;color:rgba(255,255,255,.55)}
-.tb-to{font-size:13.5px;line-height:1.4;margin:16px 0 10px;color:rgba(255,255,255,.55)}
-.tb-to b{font-weight:600;color:#fff}
-.tb-edit{width:100%;min-height:190px;resize:vertical;border-radius:14px;border:1px solid rgba(255,255,255,.25);background:rgba(0,0,0,.35);color:#fff;font:inherit;font-size:15px;line-height:1.5;padding:12px 14px;margin:0 0 10px}
-.tb-acts{display:flex;flex-wrap:wrap;gap:10px;margin:20px 0 0}
-.tb-btn{flex:0 1 auto;min-height:42px;border-radius:999px;border:1px solid rgba(255,255,255,.28);background:transparent;color:#fff;font:inherit;font-size:14.5px;font-weight:600;cursor:pointer;padding:8px 20px}
-.tb-btn:hover:not(:disabled){background:rgba(255,255,255,.1)}
+.tb-ev li{display:flex;gap:28px;align-items:baseline;justify-content:space-between;padding:20px 0;border-bottom:1px solid var(--line);font-size:16px;line-height:1.55;color:var(--body)}
+.tb-ev li:first-child{padding-top:4px}
+.tb-ev li:last-child{border-bottom:0;padding-bottom:0}
+.tb-ev small{display:block;margin-top:5px;font-size:13.5px;color:var(--dim)}
+.tb-a{flex:none;border:0;background:none;font:inherit;font-size:15px;color:var(--ink);text-decoration:none;cursor:pointer;padding:0}
+.tb-a:hover{text-decoration:underline;text-underline-offset:3px}
+.tb-links{margin:0;font-size:16px;line-height:1.5}
+.tb-links + .tb-links{margin-top:14px}
+.tb-dec{margin:0;font-size:28px;line-height:1.36;font-weight:300;letter-spacing:-.005em;text-wrap:pretty}
+.tb-due{margin:14px 0 0;font-size:14.5px;color:var(--dim)}
+.tb-to{font-size:15px;line-height:1.55;margin:28px 0 14px;color:var(--dim)}
+.tb-to b{font-weight:500;color:var(--fg)}
+.tb-edit{display:block;width:100%;min-height:210px;resize:vertical;border-radius:16px;border:1px solid var(--edge);background:var(--hover);color:var(--fg);font:inherit;font-size:16px;line-height:1.6;padding:18px 20px;margin:0 0 16px}
+.tb-acts{display:flex;flex-wrap:wrap;gap:12px;margin:30px 0 0}
+.tb-acts:first-child{margin-top:0}
+.tb-btn{flex:0 1 auto;min-height:44px;border-radius:999px;border:1px solid var(--edge);background:transparent;color:var(--fg);font:inherit;font-size:15px;font-weight:500;cursor:pointer;padding:9px 24px}
+.tb-btn:hover:not(:disabled){background:var(--hover)}
 .tb-btn:disabled{opacity:.5;cursor:default}
-.tb-btn.go{background:var(--c,#fff);color:var(--on,#111);border-color:transparent}
-.tb-btn.go:hover:not(:disabled){background:var(--c,#fff);opacity:.88}
-.tb-note{font-size:12.5px;line-height:1.45;color:rgba(255,255,255,.4);margin:12px 0 0}
-.tb-err{font-size:13.5px;margin:10px 0 0;color:#ff7a6b}
-.tb-empty{text-align:center;color:rgba(255,255,255,.55);font-size:16px;line-height:1.5;padding:60px 0}
+.tb-btn.go{background:var(--c,var(--fg));color:var(--on,var(--bg));border-color:transparent}
+.tb-btn.go:hover:not(:disabled){background:var(--c,var(--fg));opacity:.88}
+.tb-note{font-size:13.5px;line-height:1.55;color:var(--dim);margin:18px 0 0}
+.tb-err{font-size:14px;line-height:1.5;margin:14px 0 0;color:var(--err)}
+.tb-empty{text-align:center;color:var(--dim);font-size:16px;line-height:1.5;padding:60px 0}
 @keyframes tb-in{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
-@media (max-width:720px){.tb-in{padding:30px 16px 60px}.tb-h1{font-size:34px}.tb-row b{font-size:22px}.tb-split{grid-template-columns:1fr;min-height:0}.tb-right{order:-1;flex-direction:row;justify-content:flex-start;text-align:left;padding:20px 24px}.tb-av{width:64px;height:64px;border-radius:16px;font-size:24px}.tb-left{padding:26px 24px 26px}.tb-left h2{font-size:25px}.tb-open{padding:0 24px 28px}.tb-btn{flex:1 1 140px}}
+@media (max-width:720px){.tb-in{padding:32px 18px 64px}.tb-h1{font-size:36px}.tb-row b{font-size:22px}.tb-split{grid-template-columns:1fr;min-height:0;border-radius:24px}.tb-right{order:-1;flex-direction:row;justify-content:flex-start;text-align:left;padding:20px 26px}.tb-av{width:60px;height:60px;border-radius:15px;font-size:24px}.tb-num{top:50%;margin-top:-15px}.tb-left{padding:32px 26px 30px}.tb-left h2{font-size:28px}.tb-left p{font-size:16px}.tb-open{padding:44px 8px 52px}.tb-sec{padding-bottom:36px}.tb-sec + .tb-sec{padding-top:34px}.tb-why{font-size:19px}.tb-quote{font-size:22px}.tb-dec{font-size:24px}.tb-metric b{font-size:50px}.tb-btn{flex:1 1 140px}}
 @media (prefers-reduced-motion:reduce){.tb-card,.tb-done,.tb-open{animation:none}.tb-dot,.tb-row{transition:none}}
 `;
 
@@ -334,7 +366,20 @@ export function apply(ctx) {
     return id;
   }
 
-  const tone = (story, edition) => { const c = (edition && colours(edition)[story.id]) || owner(story).color; return { "--c": c, "--on": onColor(c) }; };
+  const tone = (story, edition, dark) => { const c = (edition && colours(edition)[story.id]) || owner(story).color; return { "--c": c, "--on": onColor(c), "--ink": inkColor(c, dark) }; };
+  /** Follows the Workrooms light or dark setting, and changes with it while the page is open. */
+  function useDark() {
+    const look = () => { try { return isDark(document, window); } catch { return false; } };
+    const [dark, setDark] = useState(look);
+    useEffect(() => {
+      const check = () => setDark(look());
+      check();
+      const seen = new MutationObserver(check);
+      for (const el of [document.documentElement, document.body]) seen.observe(el, { attributes: true });
+      return () => seen.disconnect();
+    }, []);
+    return dark;
+  }
   const Icon = ({ name, hot }) => h("span", { className: `tb-ic${hot ? " hot" : ""}`, title: ICONS[name][0], role: "img", "aria-label": ICONS[name][0] }, h("svg", { viewBox: "0 0 16 16", "aria-hidden": true }, h("path", { d: ICONS[name][1] })));
 
   /** The agent's own picture when Workrooms has one, else their initial on white. */
@@ -384,50 +429,53 @@ export function apply(ctx) {
   }
 
   /** One story as a split card: the words on the left, the colour and face of whoever owns the work on the right. */
-  function Card({ edition, index, open, toggle, state, snap, setMark, next }) {
+  function Card({ edition, index, open, toggle, state, snap, setMark, next, dark }) {
     const story = edition.stories[index], key = storyKey(edition, story), m = state.s[key] || {};
     const who = owner(story), reviewed = on(m.reviewed);
+    const metrics = story.atoms.filter((a) => a.type === "metric"), quotes = story.atoms.filter((a) => a.type === "quote" || a.type === "note"), links = story.atoms.filter((a) => a.type === "link" || a.type === "artifact");
     const byId = Object.fromEntries(story.evidence.map((e) => [e.id, e]));
     const flags = [story.decision ? (on(m.asked) ? "Answer sent" : "Decision needed") : "", story.priority === "urgent" ? "Urgent" : "", story.carryOver ? "Carried over" : "", reviewed ? "Reviewed" : on(m.later) ? "Review later" : ""].filter(Boolean);
-    return h("article", { className: "tb-card", id: `tb-${story.id}`, style: tone(story, edition), "aria-label": story.headline },
+    return h("article", { className: "tb-card", id: `tb-${story.id}`, style: tone(story, edition, dark), "aria-label": story.headline },
       h("div", { className: "tb-split" },
         h("div", { className: "tb-left" },
           h("span", { className: "tb-cat" }, story.category, flags.length > 0 && h("em", null, ` · ${flags.join(" · ")}`)),
           h("h2", null, story.headline),
           h("p", null, story.summary),
-          h("button", { type: "button", className: "tb-more", "aria-expanded": open, onClick: toggle }, h("i", { "aria-hidden": true }, open ? "−" : "+"), open ? "Less" : "More")),
+          h("button", { type: "button", className: "tb-more", "aria-expanded": open, onClick: toggle }, h("i", { "aria-hidden": true }), open ? "Less" : "More")),
         h("div", { className: "tb-right" },
           h("span", { className: "tb-num", "aria-hidden": true }, reviewed ? "✓" : index + 1),
           h(Avatar, { snap, who }),
           (who.name || who.room) && h("div", { className: "tb-who" }, who.name || who.room, who.name && who.room && h("small", null, who.room)))),
       open && h("div", { className: "tb-open" },
-        story.significance && h("p", { className: "tb-why" }, h("b", null, "Why it matters. "), story.significance),
-        story.atoms.length > 0 && h("div", null,
-          story.atoms.filter((a) => a.type === "metric").map((a, i) => h("div", { className: "tb-metric", key: `m${i}` },
-            h("b", null, `${a.value.toLocaleString()}${a.unit ? (a.unit.length <= 1 ? a.unit : ` ${a.unit}`) : ""}`),
-            h("span", null, a.label, a.period ? ` · ${a.period}` : ""),
-            a.baseline !== null && h("span", null, `was ${a.baseline.toLocaleString()}${a.baselinePeriod ? ` (${a.baselinePeriod})` : ""}`))),
-          story.atoms.filter((a) => a.type === "quote" || a.type === "note").map((a, i) => h("blockquote", { className: "tb-quote", key: `q${i}` }, a.type === "quote" ? `“${a.text}”` : a.text, a.evidenceIds[0] && byId[a.evidenceIds[0]] ? h("small", { style: { display: "block", marginTop: 6, opacity: 0.6 } }, byId[a.evidenceIds[0]].source) : null)),
-          story.atoms.filter((a) => a.type === "link" || a.type === "artifact").map((a, i) => h("p", { key: `l${i}`, style: { margin: "0 0 8px" } }, h("a", { className: "tb-a", href: a.url, target: "_blank", rel: "noreferrer" }, a.label, " ↗")))),
-        story.evidence.length > 0 && h(React.Fragment, null,
+        story.significance && h("section", { className: "tb-sec" }, h("h3", { className: "tb-h" }, "Why it matters"), h("p", { className: "tb-why" }, story.significance)),
+        metrics.length > 0 && h("section", { className: "tb-sec tb-metrics" }, metrics.map((a, i) => h("div", { className: "tb-metric", key: i },
+          h("b", null, a.value.toLocaleString(), a.unit && (a.unit.length <= 1 ? a.unit : h("small", null, a.unit))),
+          h("span", null, a.label, a.period ? ` · ${a.period}` : ""),
+          a.baseline !== null && h("span", null, `was ${a.baseline.toLocaleString()}${a.baselinePeriod ? ` (${a.baselinePeriod})` : ""}`)))),
+        quotes.length > 0 && h("section", { className: "tb-sec" }, quotes.map((a, i) => h("blockquote", { className: `tb-quote${a.type === "note" ? " note" : ""}`, key: i }, a.type === "quote" ? `“${a.text}”` : a.text, a.evidenceIds[0] && byId[a.evidenceIds[0]] ? h("small", null, byId[a.evidenceIds[0]].source) : null))),
+        links.length > 0 && h("section", { className: "tb-sec" }, links.map((a, i) => h("p", { className: "tb-links", key: i }, h("a", { className: "tb-a", href: a.url, target: "_blank", rel: "noreferrer" }, a.label, " ↗")))),
+        (story.decision || story.ask) && h("section", { className: "tb-sec" },
+          story.decision && h(React.Fragment, null,
+            h("h3", { className: "tb-h" }, "Your decision"),
+            h("p", { className: "tb-dec" }, story.decision.question),
+            story.decision.due && h("p", { className: "tb-due" }, `Due ${story.decision.due}`)),
+          story.ask && h(Ask, { story, mark: m, snap, onAsked: (chat) => setMark(key, { asked: Date.now(), chat }) })),
+        story.evidence.length > 0 && h("section", { className: "tb-sec" },
           h("h3", { className: "tb-h" }, "Where this comes from"),
           h("ul", { className: "tb-ev" }, story.evidence.map((e) => h("li", { key: e.id },
             h("div", null, e.excerpt || e.source, h("small", null, [e.excerpt ? e.source : "", e.occurredAt ? when(e.occurredAt, new Date()) : ""].filter(Boolean).join(" · "))),
-            e.url ? h("a", { href: e.url, target: "_blank", rel: "noreferrer" }, "Open ↗") : e.chat ? h("button", { type: "button", onClick: () => openChat(snap, e.chat).catch(() => {}) }, "Open chat") : null)))),
-        story.decision && h("div", { className: "tb-dec" },
-          h("span", null, "Your decision"),
-          h("p", null, story.decision.question),
-          story.decision.due && h("small", null, `Due ${story.decision.due}`)),
-        story.ask && h(Ask, { story, mark: m, snap, onAsked: (chat) => setMark(key, { asked: Date.now(), chat }) }),
-        h("div", { className: "tb-acts" },
-          reviewed
-            ? h("button", { type: "button", className: "tb-btn", onClick: () => setMark(key, { reviewed: -Date.now() }) }, "✓ Reviewed · undo")
-            : h("button", { type: "button", className: `tb-btn${story.ask && !on(m.asked) ? "" : " go"}`, onClick: () => { setMark(key, { reviewed: Date.now(), later: -Date.now() }); next(); } }, "Mark reviewed"),
-          !reviewed && h("button", { type: "button", className: "tb-btn", onClick: () => { setMark(key, { later: Date.now() }); next(); } }, "Review later")),
-        story.decision && h("p", { className: "tb-note" }, "Marking this reviewed only says you've read it. It doesn't answer, approve or close anything.")));
+            e.url ? h("a", { className: "tb-a", href: e.url, target: "_blank", rel: "noreferrer" }, "Open ↗") : e.chat ? h("button", { type: "button", className: "tb-a", onClick: () => openChat(snap, e.chat).catch(() => {}) }, "Open chat") : null)))),
+        h("section", { className: "tb-sec" },
+          h("div", { className: "tb-acts" },
+            reviewed
+              ? h("button", { type: "button", className: "tb-btn", onClick: () => setMark(key, { reviewed: -Date.now() }) }, "✓ Reviewed · undo")
+              : h("button", { type: "button", className: `tb-btn${story.ask && !on(m.asked) ? "" : " go"}`, onClick: () => { setMark(key, { reviewed: Date.now(), later: -Date.now() }); next(); } }, "Mark reviewed"),
+            !reviewed && h("button", { type: "button", className: "tb-btn", onClick: () => { setMark(key, { later: Date.now() }); next(); } }, "Review later")),
+          story.decision && h("p", { className: "tb-note" }, "Marking this reviewed only says you've read it. It doesn't answer, approve or close anything."))));
   }
 
   function Brief() {
+    const dark = useDark();
     const [snap, setSnap] = useState(() => ctx.relay.snapshot());
     useEffect(() => ctx.relay.subscribe(() => setSnap(ctx.relay.snapshot())), []);
     const [brief, setBrief] = useState(null);
@@ -512,12 +560,12 @@ export function apply(ctx) {
           h("div", { className: "tb-top" },
             h("button", { type: "button", className: "tb-link", onClick: back }, "← ", editionTitle(edition)),
             h("span", { className: "tb-sub" }, `You've read ${p.reviewed} of ${p.total}`)),
-          edition.stories.map((s, i) => h(Card, { key: s.id, edition, index: i, open: view.open === i, toggle: () => setView({ cards: true, open: view.open === i ? -1 : i }), state, snap, setMark: mark, next: after(i) })),
+          edition.stories.map((s, i) => h(Card, { key: s.id, dark, edition, index: i, open: view.open === i, toggle: () => setView({ cards: true, open: view.open === i ? -1 : i }), state, snap, setMark: mark, next: after(i) })),
           h("div", { className: "tb-acts", style: { justifyContent: "center" } }, h("button", { type: "button", className: "tb-btn", onClick: back }, "Back to the edition")));
       } else {
         const row = (s, i) => {
           const m = marks(s), rev = on(m.reviewed), src = sources(s);
-          return h("li", { key: s.id }, h("button", { type: "button", className: "tb-row", style: tone(s, edition), onClick: () => go(i) },
+          return h("li", { key: s.id }, h("button", { type: "button", className: "tb-row", style: tone(s, edition, dark), onClick: () => go(i) },
             h("span", { className: `tb-n${rev ? " rev" : ""}`, "aria-hidden": true }, i + 1),
             h("span", { style: { minWidth: 0 } },
               h("span", { className: "tb-cat" }, s.category, s.decision && h("em", null, on(m.asked) ? " · Answer sent" : " · Needs you")),
@@ -537,7 +585,7 @@ export function apply(ctx) {
           cov.bad.length > 0 && h("p", { className: "tb-warn", role: "status" }, cov.gap ? "This edition may be missing things. Not fully read: " : "Not fully read: ", cov.bad.map((c) => `${c.source} (${c.note || c.status})`).join("; "), "."),
           n > 0 && h("ol", { className: "tb-list" }, edition.stories.map(row)),
           n > 0 && h("div", { className: "tb-ring", role: "group", "aria-label": `You've read ${p.reviewed} of ${p.total}` },
-            edition.stories.map((s, i) => { const a = (i / n) * 2 * Math.PI - Math.PI / 2, rev = on(marks(s).reviewed); return h("button", { key: s.id, type: "button", className: `tb-dot${rev ? " rev" : ""}`, style: { ...tone(s, edition), left: `${150 + R * Math.cos(a)}px`, top: `${150 + R * Math.sin(a)}px` }, title: s.headline, "aria-label": `Story ${i + 1}: ${s.headline}${rev ? " (reviewed)" : ""}`, onClick: () => go(i) }, i + 1); }),
+            edition.stories.map((s, i) => { const a = (i / n) * 2 * Math.PI - Math.PI / 2, rev = on(marks(s).reviewed); return h("button", { key: s.id, type: "button", className: `tb-dot${rev ? " rev" : ""}`, style: { ...tone(s, edition, dark), left: `${150 + R * Math.cos(a)}px`, top: `${150 + R * Math.sin(a)}px` }, title: s.headline, "aria-label": `Story ${i + 1}: ${s.headline}${rev ? " (reviewed)" : ""}`, onClick: () => go(i) }, i + 1); }),
             h("div", { className: "tb-mid" }, h("span", null, "You've read"), h("p", { className: "tb-count" }, `${p.reviewed} of ${p.total}`))),
           n === 0 && h("div", { className: "tb-done", style: { marginTop: 70 } }, h("h2", null, cov.gap ? "Nothing to report from what could be read" : "No material changes"), h("p", null, cov.gap ? "This is not an all-clear: see what wasn't read, above." : "Nothing that matters changed in this window.")),
           p.done && h("div", { className: "tb-done", role: "status" },
@@ -549,7 +597,7 @@ export function apply(ctx) {
           error && h("p", { className: "tb-err", style: { textAlign: "center" } }, `Couldn't check for a newer edition. ${error}`));
       }
     }
-    return h("div", { className: "tb", ref: root, tabIndex: -1, onKeyDown: onKey }, h("style", null, CSS), h("div", { className: `tb-in${wide ? " wide" : ""}` }, body));
+    return h("div", { className: `tb${dark ? " dark" : ""}`, ref: root, tabIndex: -1, onKeyDown: onKey }, h("style", null, CSS), h("div", { className: `tb-in${wide ? " wide" : ""}` }, body));
   }
 
   ctx.pages.register({ id: "brief", title: "The Brief", primary: true, component: Brief });
