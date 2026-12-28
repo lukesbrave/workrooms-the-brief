@@ -196,7 +196,7 @@ const lum = (c) => rgb(c).map((v) => { v /= 255; return v <= 0.04045 ? v / 12.92
 export const contrast = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
 /** The story's colour as text: nudged darker on light, lighter on dark, only as far as it takes to read well. */
 export function inkColor(color, dark) {
-  const end = dark ? 255 : 0, ground = dark ? "#1c1c1c" : "#f0f0f0";
+  const end = dark ? 255 : 0, ground = dark ? "#2b2b2b" : "#f0f0f0";
   let out = color;
   for (let t = 0.05; contrast(out, ground) < 4.5 && t < 1; t += 0.05) out = `#${rgb(color).map((v) => Math.round(v + (end - v) * t).toString(16).padStart(2, "0")).join("")}`;
   return out;
@@ -229,10 +229,10 @@ const read = () => { try { return parseState(localStorage.getItem(KEY) || ""); }
 const write = (x) => { try { localStorage.setItem(KEY, stable(x)); } catch {} };
 
 const CSS = `
-.tb{--bg:#fff;--fg:#111;--body:rgba(0,0,0,.76);--dim:rgba(0,0,0,.6);--line:rgba(0,0,0,.13);--edge:rgba(0,0,0,.3);--hover:rgba(0,0,0,.035);--tint:9%;--err:#b3261e;height:100%;overflow:auto;background:var(--bg);color:var(--fg);outline:none;font-family:"Helvetica Neue",Helvetica,-apple-system,"Segoe UI",Arial,sans-serif;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale}
+.tb{--bg:#fff;--fg:#111;--body:rgba(0,0,0,.76);--dim:rgba(0,0,0,.6);--line:rgba(0,0,0,.13);--edge:rgba(0,0,0,.3);--hover:rgba(0,0,0,.035);--tint:9%;--err:#b3261e;height:100%;overflow:auto;background:transparent;color:var(--fg);outline:none;font-family:"Helvetica Neue",Helvetica,-apple-system,"Segoe UI",Arial,sans-serif;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale}
 .tb.dark{--bg:#000;--fg:#fff;--body:rgba(255,255,255,.8);--dim:rgba(255,255,255,.56);--line:rgba(255,255,255,.15);--edge:rgba(255,255,255,.36);--hover:rgba(255,255,255,.05);--tint:13%;--err:#ff7a6b}
 .tb *{box-sizing:border-box}
-.tb-in{max-width:720px;margin:0 auto;padding:56px 28px 96px}
+.tb-in{max-width:720px;margin:0 auto;padding:28px 16px 96px}
 .tb-in.wide{max-width:980px}
 .tb-kick{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;font-size:14px;color:var(--dim);margin:0 0 10px}
 .tb-kick select{font:inherit;color:inherit;background:transparent;border:1px solid var(--edge);border-radius:8px;padding:2px 6px;max-width:100%}
@@ -270,7 +270,7 @@ const CSS = `
 .tb-link{border:0;background:none;color:var(--dim);font:inherit;font-size:14.5px;cursor:pointer;padding:6px 0}
 .tb-link:hover{color:var(--fg)}
 .tb-card{margin:0 0 36px;scroll-margin-top:28px;animation:tb-in .3s ease both}
-.tb-split{display:grid;grid-template-columns:1.25fr 1fr;min-height:440px;border-radius:30px;overflow:hidden;background:color-mix(in srgb,var(--c) var(--tint),var(--bg))}
+.tb-split{display:grid;grid-template-columns:1.25fr 1fr;min-height:440px;border-radius:30px;overflow:hidden;background:color-mix(in srgb,var(--c) var(--tint),transparent)}
 .tb-left{display:flex;flex-direction:column;padding:56px 52px 46px 56px}
 .tb-left .tb-cat{margin:0 0 18px;font-size:15px}
 .tb-left h2{font-family:inherit;color:inherit;font-size:36px;line-height:1.2;font-weight:300;letter-spacing:-.012em;margin:0 0 22px;text-wrap:pretty}

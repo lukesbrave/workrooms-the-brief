@@ -70,7 +70,7 @@ test("stories take the colour of their room, and rooms in one edition do not sha
 test("story colours stay readable as text on light and dark", () => {
   for (const c of ["#1e9bf5", "#ff9a1a", "#ffd633", "#2fc46b", "#f0338a", "#19b59a", "#8e6bf2", "#f25a3c", "#000000", "#ffffff"]) {
     assert.ok(contrast(inkColor(c, false), "#ffffff") >= 4.5, `${c} on light`);
-    assert.ok(contrast(inkColor(c, true), "#000000") >= 4.5, `${c} on dark`);
+    assert.ok(contrast(inkColor(c, true), "#1a1a1a") >= 4.5, `${c} on dark`);
   }
 });
 
@@ -81,4 +81,10 @@ test("light or dark comes from the app's colour scheme, else from its text colou
   assert.equal(isDark(doc, view("light", "rgb(255, 255, 255)")), false);
   assert.equal(isDark(doc, view("normal", "rgb(238, 238, 238)")), true);
   assert.equal(isDark(doc, view("normal", "rgb(17, 17, 17)")), false);
+});
+
+test("the page paints no background of its own, so it sits on the app's in either theme", async () => {
+  const code = await (await import("node:fs/promises")).readFile(new URL("../plugin.js", import.meta.url), "utf8");
+  assert.match(code, /\.tb\{[^}]*background:transparent/);
+  assert.doesNotMatch(code, /[;{]background:var\(--bg\)/);
 });
