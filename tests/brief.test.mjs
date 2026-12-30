@@ -88,3 +88,9 @@ test("the page paints no background of its own, so it sits on the app's in eithe
   assert.match(code, /\.tb\{[^}]*background:transparent/);
   assert.doesNotMatch(code, /[;{]background:var\(--bg\)/);
 });
+
+test("the app's own button and heading styles are reset, so rows never turn into pills", async () => {
+  const code = await (await import("node:fs/promises")).readFile(new URL("../plugin.js", import.meta.url), "utf8");
+  assert.match(code, /:where\(\.tb\) button\{[^}]*border-radius:0/);
+  assert.match(code, /:where\(\.tb\) :is\(h1,h2,h3,p\)\{/);
+});

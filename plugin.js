@@ -232,29 +232,35 @@ const CSS = `
 .tb{--bg:#fff;--fg:#111;--body:rgba(0,0,0,.76);--dim:rgba(0,0,0,.6);--line:rgba(0,0,0,.13);--edge:rgba(0,0,0,.3);--hover:rgba(0,0,0,.035);--tint:9%;--err:#b3261e;height:100%;overflow:auto;background:transparent;color:var(--fg);outline:none;font-family:"Helvetica Neue",Helvetica,-apple-system,"Segoe UI",Arial,sans-serif;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale}
 .tb.dark{--bg:#000;--fg:#fff;--body:rgba(255,255,255,.8);--dim:rgba(255,255,255,.56);--line:rgba(255,255,255,.15);--edge:rgba(255,255,255,.36);--hover:rgba(255,255,255,.05);--tint:13%;--err:#ff7a6b}
 .tb *{box-sizing:border-box}
+:where(.tb) button{margin:0;border:0;border-radius:0;padding:0;background:none;box-shadow:none;color:inherit;font:inherit;letter-spacing:inherit;text-align:center;cursor:pointer}
+:where(.tb) :is(h1,h2,h3,p){margin:0;font-family:inherit;line-height:inherit;letter-spacing:inherit}
 .tb-in{max-width:720px;margin:0 auto;padding:28px 16px 96px}
 .tb-in.wide{max-width:980px}
-.tb-kick{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;font-size:14px;color:var(--dim);margin:0 0 10px}
-.tb-kick select{font:inherit;color:inherit;background:transparent;border:1px solid var(--edge);border-radius:8px;padding:2px 6px;max-width:100%}
+.tb-kick{font-size:14.5px;color:var(--dim);margin:0 0 20px}
+.tb-kick select{appearance:none;-webkit-appearance:none;font:inherit;color:inherit;cursor:pointer;border:0;border-radius:0;box-shadow:none;outline-offset:4px;max-width:100%;margin:0;padding:0 20px 0 0;background:linear-gradient(45deg,transparent 50%,currentColor 50%) right 6px center/5px 5px no-repeat,linear-gradient(-45deg,transparent 50%,currentColor 50%) right 1px center/5px 5px no-repeat}
+.tb-kick select:hover{color:var(--fg)}
 .tb-kick option{color:#111;background:#fff}
-.tb-h1{font-family:inherit;color:inherit;font-size:46px;line-height:1.1;font-weight:300;letter-spacing:-.02em;margin:0 0 10px}
+.tb-h1{color:inherit;font-size:54px;line-height:1.08;font-weight:300;letter-spacing:-.022em;margin:0 0 18px}
 .tb-sub{font-size:14.5px;color:var(--dim);margin:0}
-.tb-warn{font-size:13px;line-height:1.5;color:var(--dim);margin:12px 0 0}
-.tb-list{list-style:none;margin:34px 0 0;padding:0;border-top:1px solid var(--line)}
-.tb-row{display:grid;grid-template-columns:46px 1fr;width:100%;text-align:left;font:inherit;color:inherit;cursor:pointer;border:0;border-bottom:1px solid var(--line);background:transparent;padding:26px 6px 24px;transition:background .15s ease}
-.tb-row:hover{background:var(--hover)}
+.tb-warn{font-size:13px;line-height:1.65;color:var(--dim);text-align:center;text-wrap:balance;max-width:560px;margin:56px auto 0}
+.tb-list{list-style:none;margin:72px 0 0;padding:0}
+.tb-list li + li{border-top:1px solid var(--line)}
+.tb-list li:first-child .tb-row{padding-top:0}
+.tb-row{display:grid;text-align:left;grid-template-columns:56px minmax(0,1fr) 40px;width:100%;padding:48px 0}
+.tb-row::after{content:"";justify-self:end;align-self:center;width:10px;height:10px;border:solid var(--ink);border-width:1.5px 1.5px 0 0;transform:translateX(-8px) rotate(45deg);opacity:0;transition:opacity .2s ease,transform .2s ease}
+.tb-row:hover::after,.tb-row:focus-visible::after{opacity:1;transform:translateX(-2px) rotate(45deg)}
 .tb-row:focus-visible,.tb-dot:focus-visible,.tb-more:focus-visible,.tb-btn:focus-visible,.tb-link:focus-visible,.tb-a:focus-visible{outline:2px solid var(--fg);outline-offset:3px}
 .tb-n{width:28px;height:28px;border-radius:99px;border:1.5px solid var(--ink);color:var(--ink);display:flex;align-items:center;justify-content:center;font-size:13.5px;font-weight:500;margin-top:1px}
 .tb-n.rev{background:var(--c);border-color:var(--c);color:var(--on)}
-.tb-cat{display:block;font-size:15.5px;font-weight:500;color:var(--ink);margin:4px 0 7px}
+.tb-cat{display:block;font-size:15px;line-height:1.4;font-weight:500;color:var(--ink);margin:4px 0 12px}
 .tb-cat em{font-style:normal;color:var(--dim);font-weight:400}
-.tb-row b{display:block;font-size:27px;line-height:1.24;font-weight:300;letter-spacing:-.005em}
-.tb-src{display:block;font-size:13px;color:var(--dim);margin:10px 0 12px}
-.tb-ics{display:flex;gap:7px}
+.tb-row b{display:block;font-size:30px;line-height:1.28;font-weight:300;letter-spacing:-.01em;text-wrap:pretty}
+.tb-src{display:block;font-size:14px;line-height:1.5;color:var(--dim);margin:14px 0 20px}
+.tb-ics{display:flex;gap:10px}
 .tb-ic{width:24px;height:24px;border-radius:99px;border:1px solid var(--edge);display:flex;align-items:center;justify-content:center;color:var(--dim)}
 .tb-ic.hot{border-color:var(--ink);color:var(--ink)}
 .tb-ic svg{width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round}
-.tb-ring{position:relative;width:300px;height:300px;margin:52px auto 0}
+.tb-ring{position:relative;width:300px;height:300px;margin:64px auto 0}
 .tb-dot{position:absolute;width:32px;height:32px;margin:-16px 0 0 -16px;border-radius:99px;border:1.5px solid var(--edge);background:transparent;color:var(--dim);font:inherit;font-size:13.5px;font-weight:500;cursor:pointer;padding:0;transition:transform .15s ease,background .2s ease}
 .tb-dot:hover{transform:scale(1.14)}
 .tb-dot.rev{background:var(--c);border-color:var(--c);color:var(--on)}
@@ -264,12 +270,12 @@ const CSS = `
 .tb-done{text-align:center;margin:22px 0 0;animation:tb-in .3s ease}
 .tb-done h2{font-family:inherit;color:inherit;font-size:26px;font-weight:300;margin:0 0 8px}
 .tb-done p,.tb-foot{font-size:14px;line-height:1.5;color:var(--dim);margin:0}
-.tb-foot{text-align:center;margin-top:16px}
+.tb-foot{text-align:center;margin-top:28px}
 .tb-foot b{font-weight:500;color:var(--body)}
 .tb-top{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:0 0 30px}
 .tb-link{border:0;background:none;color:var(--dim);font:inherit;font-size:14.5px;cursor:pointer;padding:6px 0}
 .tb-link:hover{color:var(--fg)}
-.tb-card{margin:0 0 36px;scroll-margin-top:28px;animation:tb-in .3s ease both}
+.tb-card{margin:0 0 56px;scroll-margin-top:28px;animation:tb-in .3s ease both}
 .tb-split{display:grid;grid-template-columns:1.25fr 1fr;min-height:440px;border-radius:30px;overflow:hidden;background:color-mix(in srgb,var(--c) var(--tint),transparent)}
 .tb-left{display:flex;flex-direction:column;padding:56px 52px 46px 56px}
 .tb-left .tb-cat{margin:0 0 18px;font-size:15px}
@@ -326,8 +332,8 @@ const CSS = `
 .tb-err{font-size:14px;line-height:1.5;margin:14px 0 0;color:var(--err)}
 .tb-empty{text-align:center;color:var(--dim);font-size:16px;line-height:1.5;padding:60px 0}
 @keyframes tb-in{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
-@media (max-width:720px){.tb-in{padding:32px 18px 64px}.tb-h1{font-size:36px}.tb-row b{font-size:22px}.tb-split{grid-template-columns:1fr;min-height:0;border-radius:24px}.tb-right{order:-1;flex-direction:row;justify-content:flex-start;text-align:left;padding:20px 26px}.tb-av{width:60px;height:60px;border-radius:15px;font-size:24px}.tb-num{top:50%;margin-top:-15px}.tb-left{padding:32px 26px 30px}.tb-left h2{font-size:28px}.tb-left p{font-size:16px}.tb-open{padding:44px 8px 52px}.tb-sec{padding-bottom:36px}.tb-sec + .tb-sec{padding-top:34px}.tb-why{font-size:19px}.tb-quote{font-size:22px}.tb-dec{font-size:24px}.tb-metric b{font-size:50px}.tb-btn{flex:1 1 140px}}
-@media (prefers-reduced-motion:reduce){.tb-card,.tb-done,.tb-open{animation:none}.tb-dot,.tb-row{transition:none}}
+@media (max-width:720px){.tb-in{padding:32px 18px 64px}.tb-h1{font-size:40px}.tb-list{margin-top:52px}.tb-row{grid-template-columns:44px minmax(0,1fr);padding:36px 0}.tb-row::after{display:none}.tb-row b{font-size:24px}.tb-split{grid-template-columns:1fr;min-height:0;border-radius:24px}.tb-right{order:-1;flex-direction:row;justify-content:flex-start;text-align:left;padding:20px 26px}.tb-av{width:60px;height:60px;border-radius:15px;font-size:24px}.tb-num{top:50%;margin-top:-15px}.tb-left{padding:32px 26px 30px}.tb-left h2{font-size:28px}.tb-left p{font-size:16px}.tb-open{padding:44px 8px 52px}.tb-sec{padding-bottom:36px}.tb-sec + .tb-sec{padding-top:34px}.tb-why{font-size:19px}.tb-quote{font-size:22px}.tb-dec{font-size:24px}.tb-metric b{font-size:50px}.tb-btn{flex:1 1 140px}}
+@media (prefers-reduced-motion:reduce){.tb-card,.tb-done,.tb-open{animation:none}.tb-dot,.tb-row::after{transition:none}}
 `;
 
 const ICONS = {
@@ -576,24 +582,24 @@ export function apply(ctx) {
         const R = 118;
         body = h(React.Fragment, null,
           h("div", { className: "tb-kick" },
-            h("span", null, editionDate(edition)),
-            brief.business && h("span", null, brief.business),
-            editions.length > 1 && h("select", { "aria-label": "Edition", value: edition.id, onChange: (e) => { setEditionId(e.target.value); back(); } },
-              editions.map((e) => h("option", { key: e.id, value: e.id }, `${editionDate(e)} · ${e.kind === "morning" ? "Morning" : "Evening"}`)))),
+            editions.length > 1
+              ? h("select", { "aria-label": "Edition", value: edition.id, onChange: (e) => { setEditionId(e.target.value); back(); } },
+                  editions.map((e) => h("option", { key: e.id, value: e.id }, `${editionDate(e)} · ${e.kind === "morning" ? "Morning" : "Evening"}`)))
+              : editionDate(edition)),
           h("h1", { className: "tb-h1" }, editionTitle(edition)),
           h("p", { className: "tb-sub" }, [edition.windowStart ? `Since ${when(edition.windowStart, now)}` : "", `Published ${when(edition.publishedAt, now)}`].filter(Boolean).join(" · ")),
-          cov.bad.length > 0 && h("p", { className: "tb-warn", role: "status" }, cov.gap ? "This edition may be missing things. Not fully read: " : "Not fully read: ", cov.bad.map((c) => `${c.source} (${c.note || c.status})`).join("; "), "."),
           n > 0 && h("ol", { className: "tb-list" }, edition.stories.map(row)),
           n > 0 && h("div", { className: "tb-ring", role: "group", "aria-label": `You've read ${p.reviewed} of ${p.total}` },
             edition.stories.map((s, i) => { const a = (i / n) * 2 * Math.PI - Math.PI / 2, rev = on(marks(s).reviewed); return h("button", { key: s.id, type: "button", className: `tb-dot${rev ? " rev" : ""}`, style: { ...tone(s, edition, dark), left: `${150 + R * Math.cos(a)}px`, top: `${150 + R * Math.sin(a)}px` }, title: s.headline, "aria-label": `Story ${i + 1}: ${s.headline}${rev ? " (reviewed)" : ""}`, onClick: () => go(i) }, i + 1); }),
             h("div", { className: "tb-mid" }, h("span", null, "You've read"), h("p", { className: "tb-count" }, `${p.reviewed} of ${p.total}`))),
-          n === 0 && h("div", { className: "tb-done", style: { marginTop: 70 } }, h("h2", null, cov.gap ? "Nothing to report from what could be read" : "No material changes"), h("p", null, cov.gap ? "This is not an all-clear: see what wasn't read, above." : "Nothing that matters changed in this window.")),
+          n === 0 && h("div", { className: "tb-done", style: { marginTop: 70 } }, h("h2", null, cov.gap ? "Nothing to report from what could be read" : "No material changes"), h("p", null, cov.gap ? "This is not an all-clear: see what wasn't read, below." : "Nothing that matters changed in this window.")),
           p.done && h("div", { className: "tb-done", role: "status" },
             h("h2", null, cov.gap ? "You've reviewed this edition" : "You're caught up."),
             h("p", null, `${p.total} ${p.total === 1 ? "update" : "updates"} reviewed`, p.decisions ? ` · ${p.decisions} ${p.decisions === 1 ? "decision" : "decisions"} outstanding` : "")),
           h("p", { className: "tb-foot" },
             !p.done && p.decisions > 0 && h(React.Fragment, null, h("b", null, `${p.decisions} ${p.decisions === 1 ? "decision needs" : "decisions need"} you`), ". "),
             edition.nextScheduledAt && edition === editions[0] && new Date(edition.nextScheduledAt) > now && `Next edition ${when(edition.nextScheduledAt, now)}.`),
+          cov.bad.length > 0 && h("p", { className: "tb-warn", role: "status" }, cov.gap ? "This edition may be missing things. Not fully read: " : "Not fully read: ", cov.bad.map((c) => `${c.source} (${c.note || c.status})`).join("; "), "."),
           error && h("p", { className: "tb-err", style: { textAlign: "center" } }, `Couldn't check for a newer edition. ${error}`));
       }
     }
